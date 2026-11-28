@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>악보 없이도 우리는</title>
+<style>
+@font-face{font-family:'Ddeoksang';src:url(fonts/ddeoksang.ttf) format('truetype');font-display:block}
+@font-face{font-family:'Gowoon';src:url(fonts/gowoon.ttf) format('truetype');font-display:block}
+/* VOICE: 조용하고 서정적인 에세이 그림책, 넘겨 읽는 감상
+   IDEA: 책상 위에 펼쳐 둔 한 권의 수채화 그림책
+   PICTURE: 각 페이지의 삽화, 페이지 진입 시 요소가 차례로 떠오름
+   COLOUR and TYPE: 아이보리 종이 #FAF4E9, 짙은 갈색 글씨, 나눔명조 / 마루부리
+   LAYOUT: 화면 중앙에 A4 한 장, 아래 얇은 넘김 막대 */
+:root{color-scheme:light dark;--bg:light-dark(#EAE2D4,#26211D);--ink:light-dark(#51463E,#E9DFD0);--sub:light-dark(#8A755F,#B5A38E);--btn:light-dark(#FAF4E9,#352E28);--line:light-dark(#D6CBB8,#4A4038)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Gowoon','Nanum Myeongjo',serif;overflow:hidden}
+.book{height:calc(100dvh - 68px);position:relative;overflow:hidden;perspective:2600px;perspective-origin:40% 50%;touch-action:pan-y;user-select:none}
+.slide{position:absolute;inset:0;display:grid;place-items:center;visibility:hidden}
+.slide.cur,.slide.under,.slide.turning{visibility:visible}
+.slide.under{z-index:1}.slide.cur{z-index:2}.slide.turning{z-index:3}
+/* 종이 한 장 + 책 두께(오른쪽 겹친 종이) + 책등 그림자 */
+.pw{position:relative;width:calc(794px * var(--s,0.5));height:calc(1123px * var(--s,0.5));transform-origin:0 50%;backface-visibility:hidden;box-shadow:1.5px 0 0 #F2EADC,3px 1px 0 #E8DECD,4.5px 1.5px 0 #F2EADC,6px 2px 0 #DDD1BD,0 1px 2px rgba(60,45,30,.12),0 16px 40px -12px rgba(60,45,30,.38)}
+.pw::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7%;z-index:5;pointer-events:none;background:linear-gradient(90deg,rgba(90,70,50,.16),rgba(90,70,50,.05) 45%,transparent)}
+.pw::after{content:"";position:absolute;inset:0;z-index:6;pointer-events:none;opacity:0;background:linear-gradient(90deg,rgba(40,30,20,.05),rgba(40,30,20,.22) 55%,rgba(255,250,240,.35) 100%)}
+.turning.out .pw{animation:turnOut var(--T) cubic-bezier(.55,.05,.35,1) forwards}
+.turning.out .pw::after{animation:shadeIn var(--T) ease-in forwards}
+.turning.in .pw{animation:turnIn var(--T) cubic-bezier(.3,.05,.35,1) forwards}
+.turning.in .pw::after{animation:shadeOut var(--T) ease-out forwards}
+.under.n .pw::after{background:linear-gradient(90deg,rgba(40,30,20,.28),transparent 70%);animation:shadeOut var(--T) ease-out forwards}
+.under.p .pw::after{background:linear-gradient(90deg,rgba(40,30,20,.28),transparent 70%);animation:shadeIn var(--T) ease-in forwards}
+@keyframes turnOut{0%{transform:rotateY(0) translateZ(0)}12%{transform:rotateY(-8deg) translateZ(6px)}88%{opacity:1}100%{transform:rotateY(-102deg) translateZ(10px);opacity:0}}
+@keyframes turnIn{0%{transform:rotateY(-102deg) translateZ(10px);opacity:0}12%{opacity:1}88%{transform:rotateY(-6deg) translateZ(4px)}100%{transform:rotateY(0) translateZ(0);opacity:1}}
+@keyframes shadeIn{from{opacity:0}to{opacity:1}}
+@keyframes shadeOut{from{opacity:1}to{opacity:0}}
+:root{--T:1s}
+.page{position:absolute;left:0;top:0;width:794px;height:1123px;transform-origin:0 0;transform:scale(var(--s,0.5))}
+.paper{background-color:#FAF4E9;background-image:radial-gradient(rgba(161,139,117,.055) .8px,transparent .9px),radial-gradient(rgba(161,139,117,.04) .8px,transparent .9px);background-size:7px 7px,11px 11px;background-position:0 0,3px 5px}
+.paper p{margin:0}
+.bar{height:68px;display:flex;align-items:center;justify-content:center;gap:14px;padding:0 16px;border-top:1px solid var(--line)}
+.bar .t{position:absolute;left:20px;font-size:14px;color:var(--sub);letter-spacing:.04em}
+.bar button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--btn);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.bar button:disabled{opacity:.35;cursor:default}
+.bar button:focus-visible{outline:2px solid #91AEC5;outline-offset:2px}
+.bar .fs{position:absolute;right:20px}
+.bar .mu{position:absolute;right:74px}
+.bar .mu[aria-pressed=true]{background:#E9E0D0}
+.bar .mu .off{display:none}.bar .mu[aria-pressed=false] .on{display:none}.bar .mu[aria-pressed=false] .off{display:block}
+.count{min-width:96px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.count input{width:44px;height:30px;box-sizing:border-box;text-align:center;font:inherit;color:inherit;background:rgba(255,255,255,.55);border:1px solid rgba(120,100,80,.35);border-radius:8px;padding:0;-moz-appearance:textfield;appearance:textfield}
+.count input::-webkit-outer-spin-button,.count input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.count input:focus{outline:2px solid var(--acc,#C5A17C);outline-offset:1px;background:#fff}
+.prog{position:fixed;left:0;top:0;height:3px;background:#C5A17C;transition:width .4s ease;z-index:2}
+@media(max-width:600px){.bar .t{display:none}}
+
+/* 펼침면(두 쪽) 모드: 가로 화면 */
+.spread .book{perspective:3200px;perspective-origin:50% 50%}
+.spread .slide{display:block;pointer-events:none}
+.spread .slide .pw{position:absolute;top:calc(50% - 561.5px * var(--s,0.5));pointer-events:auto}
+.spread .slide[data-side=L] .pw{left:calc(50% - 794px * var(--s,0.5));transform-origin:100% 50%;box-shadow:-1.5px 0 0 #F2EADC,-3px 1px 0 #E8DECD,-4.5px 1.5px 0 #F2EADC,-6px 2px 0 #DDD1BD,0 1px 2px rgba(60,45,30,.12),0 16px 40px -12px rgba(60,45,30,.38)}
+.spread .slide[data-side=R] .pw{left:50%;transform-origin:0 50%}
+.spread .slide[data-side=L] .pw::before{left:auto;right:0;width:8%;background:linear-gradient(270deg,rgba(90,70,50,.2),rgba(90,70,50,.06) 45%,transparent)}
+.spread .slide[data-side=R] .pw::before{width:8%;background:linear-gradient(90deg,rgba(90,70,50,.2),rgba(90,70,50,.06) 45%,transparent)}
+.slide.fOut,.slide.fIn,.slide.bOut,.slide.bIn{visibility:visible;z-index:3}
+.spread .fOut .pw{animation:fOut calc(var(--T) * .5) cubic-bezier(.45,0,.8,.45) forwards}
+.spread .bOut .pw{animation:bOut calc(var(--T) * .5) cubic-bezier(.45,0,.8,.45) forwards}
+.spread .fIn .pw{transform:rotateY(90deg);animation:fIn calc(var(--T) * .5) cubic-bezier(.2,.55,.45,1) calc(var(--T) * .5) forwards}
+.spread .bIn .pw{transform:rotateY(-90deg);animation:bIn calc(var(--T) * .5) cubic-bezier(.2,.55,.45,1) calc(var(--T) * .5) forwards}
+.spread .fOut .pw::after,.spread .bOut .pw::after{animation:shadeIn calc(var(--T) * .5) ease-in forwards}
+.spread .fIn .pw::after,.spread .bIn .pw::after{opacity:1;animation:shadeOut calc(var(--T) * .5) ease-out calc(var(--T) * .5) forwards}
+@keyframes fOut{from{transform:rotateY(0)}to{transform:rotateY(-90deg)}}
+@keyframes bOut{from{transform:rotateY(0)}to{transform:rotateY(90deg)}}
+@keyframes fIn{from{transform:rotateY(90deg)}to{transform:rotateY(0)}}
+@keyframes bIn{from{transform:rotateY(-90deg)}to{transform:rotateY(0)}}
+.spread .slide[data-side=R]:not(#p1){--pd:1.1s}
+.spread .count input{width:66px}
+
+/* 페이지 진입 애니메이션 */
+[data-a]{opacity:0}
+.on [data-a]{animation:rise 1.4s cubic-bezier(.22,.61,.36,1) both;animation-delay:calc(var(--pd,0s) + var(--d,0s))}
+@keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+.on [data-frame][data-a]{animation-name:fade}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+[data-deco] .ln{stroke-dasharray:1;stroke-dashoffset:1}
+.on [data-deco] .ln{animation:draw 2s cubic-bezier(.4,0,.2,1) forwards;animation-delay:calc(var(--pd,0s) + var(--d,0s) + var(--i,0) * .14s)}
+@keyframes draw{to{stroke-dashoffset:0}}
+/* 말풍선: 없다가 슉 떠오른 뒤 살짝 둥실 */
+.bubble{position:absolute;opacity:0;pointer-events:none;z-index:2;filter:drop-shadow(0 2px 5px rgba(60,45,30,.18))}
+.on .bubble{animation:pop 1s cubic-bezier(.2,1.35,.4,1) both,bob 4.5s ease-in-out infinite;animation-delay:calc(var(--pd,0s) + var(--bd,.9s)),calc(var(--pd,0s) + var(--bd,.9s) + 1s)}
+@keyframes pop{from{opacity:0;transform:translateY(34px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+[data-frame] video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;cursor:pointer}
+/* 영상 재생 막대 */
+.vbar{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;align-items:center;gap:12px;padding:26px 16px 12px;background:linear-gradient(to top,rgba(20,15,10,.78),rgba(20,15,10,0));color:#fff;font-family:system-ui,-apple-system,sans-serif;font-size:15px;font-variant-numeric:tabular-nums;transition:opacity .3s}
+.vbar button{flex:none;width:38px;height:38px;border-radius:50%;border:none;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
+.vbar button:hover{background:rgba(255,255,255,.3)}
+.vbar .tm{flex:none;min-width:92px;text-align:center;opacity:.92}
+.vbar input[type=range]{flex:1;min-width:0;height:26px;margin:0;background:transparent;cursor:pointer;-webkit-appearance:none;appearance:none}
+.vbar input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,#fff 0,#fff var(--p,0%),rgba(255,255,255,.3) var(--p,0%))}
+.vbar input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(to right,#fff 0,#fff var(--p,0%),rgba(255,255,255,.3) var(--p,0%))}
+.vbar input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#fff;border:3px solid var(--acc,#C5A17C)}
+.vbar input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--acc,#C5A17C)}
+.vbar.idle{opacity:0}
+@media(prefers-reduced-motion:reduce){:root{--T:1ms}[data-a],.bubble{opacity:1!important;animation:none!important}[data-deco] .ln{stroke-dashoffset:0!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="prog" id="prog"></div>
+<main class="book" id="book">
+<section class="slide" id="p1" aria-label="1쪽" style="--acc:#C5A17C">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div style="position: absolute; left: 60px; top: 64px; display: flex; align-items: center; gap: 10px; font-size: 18px; letter-spacing: 0.14em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #C5A17C"></span><span>2026 공감과 의사소통</span></div>
+<h1 data-a style="position: absolute; left: 52px; top: 112px; margin: 0; font-family: 'Ddeoksang', 'Gowoon', serif; font-size: 144px; line-height: 1.08; font-weight: 400; letter-spacing: -0.03em; white-space: nowrap; color: #51463E">악보 없이도<br>우리는</h1>
+<div style="position: absolute; left: 60px; top: 448px; width: 48px; height: 1.5px; background-color: #C5A17C"></div>
+<p data-a style="position: absolute; left: 60px; top: 478px; margin: 0; font-size: 26px; line-height: 1.6; color: #51463E">서로의 색을 발견하고,<br>서로의 박자를 배우며,<br>마음을 이해하기까지</p>
+<div style="position: absolute; left: 0; top: 650px; width: 794px; height: 290px"><svg data-a data-deco width="794" height="290" viewBox="0 0 794 330" preserveAspectRatio="none" aria-hidden="true"><path d="M0.0 48.9 L4.0 51.2 L8.0 53.5 L12.0 55.7 L16.0 57.8 L20.0 59.8 L24.0 61.6 L28.0 63.3 L32.0 64.8 L36.0 66.1 L40.0 67.3 L44.0 68.2 L48.0 69.0 L52.0 69.5 L56.0 69.9 L60.0 70.0 L64.0 69.9 L68.0 69.6 L72.0 69.1 L76.0 68.4 L80.0 67.5 L84.0 66.4 L88.0 65.1 L92.0 63.7 L96.0 62.0 L100.0 60.3 L104.0 58.3 L108.0 56.3 L112.0 54.1 L116.0 51.8 L120.0 49.5 L124.0 47.1 L128.0 44.7 L132.0 42.2 L136.0 39.8 L140.0 37.5 L144.0 35.2 L148.0 33.0 L152.0 30.9 L156.0 29.0 L160.0 27.2 L164.0 25.5 L168.0 24.1 L172.0 22.8 L176.0 21.8 L180.0 20.9 L184.0 20.3 L188.0 19.9 L192.0 19.8 L196.0 19.9 L200.0 20.2 L204.0 20.8 L208.0 21.6 L212.0 22.7 L216.0 24.0 L220.0 25.5 L224.0 27.2 L228.0 29.1 L232.0 31.2 L236.0 33.4 L240.0 35.9 L244.0 38.4 L248.0 41.1 L252.0 43.9 L256.0 46.7 L260.0 49.7 L264.0 52.6 L268.0 55.7 L272.0 58.7 L276.0 61.7 L280.0 64.6 L284.0 67.6 L288.0 70.4 L292.0 73.2 L296.0 75.9 L300.0 78.5 L304.0 81.0 L308.0 83.3 L312.0 85.5 L316.0 87.6 L320.0 89.5 L324.0 91.2 L328.0 92.8 L332.0 94.2 L336.0 95.5 L340.0 96.6 L344.0 97.5 L348.0 98.3 L352.0 98.9 L356.0 99.3 L360.0 99.7 L364.0 99.8 L368.0 99.9 L372.0 99.8 L376.0 99.6 L380.0 99.4 L384.0 99.0 L388.0 98.6 L392.0 98.1 L396.0 97.5 L400.0 96.9 L404.0 96.2 L408.0 95.5 L412.0 94.8 L416.0 94.1 L420.0 93.4 L424.0 92.7 L428.0 92.1 L432.0 91.4 L436.0 90.8 L440.0 90.2 L444.0 89.6 L448.0 89.1 L452.0 88.6 L456.0 88.2 L460.0 87.8 L464.0 87.5 L468.0 87.2 L472.0 86.9 L476.0 86.7 L480.0 86.5 L484.0 86.4 L488.0 86.3 L492.0 86.3 L496.0 86.3 L500.0 86.3 L504.0 86.3 L508.0 86.3 L512.0 86.4 L516.0 86.5 L520.0 86.6 L524.0 86.7 L528.0 86.9 L532.0 87.0 L536.0 87.1 L540.0 87.3 L544.0 87.5 L548.0 87.6 L552.0 87.8 L556.0 88.0 L560.0 88.2 L564.0 88.4 L568.0 88.6 L572.0 88.8 L576.0 89.1 L580.0 89.4 L584.0 89.7 L588.0 90.0 L592.0 90.4 L596.0 90.8 L600.0 91.3 L604.0 91.8 L608.0 92.4 L612.0 93.0 L616.0 93.6 L620.0 94.3 L624.0 95.0 L628.0 95.7 L632.0 96.5 L636.0 97.3 L640.0 98.1 L644.0 99.0 L648.0 99.8 L652.0 100.8 L656.0 101.7 L660.0 102.6 L664.0 103.6 L668.0 104.6 L672.0 105.6 L676.0 106.6 L680.0 107.7 L684.0 108.7 L688.0 109.7 L692.0 110.8 L696.0 111.8 L700.0 112.9 L704.0 114.0 L708.0 115.0 L712.0 116.1 L716.0 117.1 L720.0 118.1 L724.0 119.2 L728.0 120.2 L732.0 121.2 L736.0 122.1 L740.0 123.1 L744.0 124.0 L748.0 124.9 L752.0 125.8 L756.0 126.7 L760.0 127.5 L764.0 128.3 L768.0 129.1 L772.0 129.9 L776.0 130.6 L780.0 131.3 L784.0 131.9 L788.0 132.5 L792.0 133.1" fill="none" pathLength="1" class="ln" stroke="#91AEC5" stroke-width="2.2" stroke-linecap="round"></path><path d="M0.0 110.5 L4.0 109.2 L8.0 107.5 L12.0 105.7 L16.0 103.6 L20.0 101.4 L24.0 99.0 L28.0 96.6 L32.0 94.2 L36.0 91.7 L40.0 89.4 L44.0 87.1 L48.0 85.0 L52.0 83.0 L56.0 81.3 L60.0 79.9 L64.0 78.7 L68.0 77.8 L72.0 77.2 L76.0 77.0 L80.0 77.1 L84.0 77.5 L88.0 78.3 L92.0 79.3 L96.0 80.7 L100.0 82.3 L104.0 84.1 L108.0 86.2 L112.0 88.4 L116.0 90.7 L120.0 93.1 L124.0 95.6 L128.0 98.1 L132.0 100.5 L136.0 102.8 L140.0 105.0 L144.0 107.0 L148.0 108.8 L152.0 110.3 L156.0 111.6 L160.0 112.6 L164.0 113.3 L168.0 113.7 L172.0 113.8 L176.0 113.6 L180.0 113.2 L184.0 112.4 L188.0 111.4 L192.0 110.2 L196.0 108.8 L200.0 107.3 L204.0 105.7 L208.0 104.0 L212.0 102.3 L216.0 100.6 L220.0 99.0 L224.0 97.5 L228.0 96.1 L232.0 94.9 L236.0 94.0 L240.0 93.2 L244.0 92.7 L248.0 92.5 L252.0 92.6 L256.0 92.9 L260.0 93.5 L264.0 94.4 L268.0 95.5 L272.0 96.8 L276.0 98.4 L280.0 100.2 L284.0 102.1 L288.0 104.1 L292.0 106.2 L296.0 108.4 L300.0 110.6 L304.0 112.8 L308.0 114.9 L312.0 116.9 L316.0 118.9 L320.0 120.7 L324.0 122.3 L328.0 123.7 L332.0 124.9 L336.0 126.0 L340.0 126.8 L344.0 127.4 L348.0 127.7 L352.0 127.9 L356.0 127.8 L360.0 127.6 L364.0 127.2 L368.0 126.6 L372.0 125.9 L376.0 125.0 L380.0 124.1 L384.0 123.1 L388.0 122.0 L392.0 120.9 L396.0 119.8 L400.0 118.8 L404.0 117.7 L408.0 116.7 L412.0 115.7 L416.0 114.8 L420.0 114.0 L424.0 113.2 L428.0 112.5 L432.0 111.9 L436.0 111.4 L440.0 110.9 L444.0 110.5 L448.0 110.2 L452.0 109.9 L456.0 109.6 L460.0 109.4 L464.0 109.2 L468.0 109.0 L472.0 108.8 L476.0 108.7 L480.0 108.5 L484.0 108.2 L488.0 108.0 L492.0 107.8 L496.0 107.5 L500.0 107.2 L504.0 106.9 L508.0 106.5 L512.0 106.2 L516.0 105.9 L520.0 105.5 L524.0 105.2 L528.0 104.9 L532.0 104.6 L536.0 104.3 L540.0 104.1 L544.0 103.9 L548.0 103.7 L552.0 103.6 L556.0 103.6 L560.0 103.6 L564.0 103.6 L568.0 103.7 L572.0 103.9 L576.0 104.1 L580.0 104.4 L584.0 104.7 L588.0 105.0 L592.0 105.4 L596.0 105.8 L600.0 106.3 L604.0 106.8 L608.0 107.4 L612.0 108.0 L616.0 108.6 L620.0 109.3 L624.0 110.0 L628.0 110.7 L632.0 111.5 L636.0 112.3 L640.0 113.1 L644.0 114.0 L648.0 114.8 L652.0 115.8 L656.0 116.7 L660.0 117.6 L664.0 118.6 L668.0 119.6 L672.0 120.6 L676.0 121.6 L680.0 122.7 L684.0 123.7 L688.0 124.7 L692.0 125.8 L696.0 126.8 L700.0 127.9 L704.0 129.0 L708.0 130.0 L712.0 131.1 L716.0 132.1 L720.0 133.1 L724.0 134.2 L728.0 135.2 L732.0 136.2 L736.0 137.1 L740.0 138.1 L744.0 139.0 L748.0 139.9 L752.0 140.8 L756.0 141.7 L760.0 142.5 L764.0 143.3 L768.0 144.1 L772.0 144.9 L776.0 145.6 L780.0 146.3 L784.0 146.9 L788.0 147.5 L792.0 148.1" fill="none" pathLength="1" class="ln" stroke="#92AA91" stroke-width="2.2" stroke-linecap="round"></path><path d="M0.0 122.8 L4.0 121.3 L8.0 120.0 L12.0 118.8 L16.0 117.7 L20.0 116.7 L24.0 115.9 L28.0 115.3 L32.0 114.7 L36.0 114.3 L40.0 114.1 L44.0 114.0 L48.0 114.1 L52.0 114.3 L56.0 114.6 L60.0 115.1 L64.0 115.7 L68.0 116.5 L72.0 117.4 L76.0 118.5 L80.0 119.6 L84.0 120.9 L88.0 122.4 L92.0 123.9 L96.0 125.5 L100.0 127.3 L104.0 129.1 L108.0 131.0 L112.0 133.0 L116.0 135.1 L120.0 137.2 L124.0 139.4 L128.0 141.6 L132.0 143.9 L136.0 146.1 L140.0 148.4 L144.0 150.7 L148.0 153.0 L152.0 155.2 L156.0 157.5 L160.0 159.6 L164.0 161.8 L168.0 163.8 L172.0 165.8 L176.0 167.7 L180.0 169.6 L184.0 171.3 L188.0 172.9 L192.0 174.4 L196.0 175.8 L200.0 177.1 L204.0 178.2 L208.0 179.2 L212.0 180.1 L216.0 180.8 L220.0 181.5 L224.0 181.9 L228.0 182.3 L232.0 182.5 L236.0 182.5 L240.0 182.5 L244.0 182.3 L248.0 182.0 L252.0 181.6 L256.0 181.0 L260.0 180.3 L264.0 179.6 L268.0 178.7 L272.0 177.8 L276.0 176.7 L280.0 175.6 L284.0 174.4 L288.0 173.2 L292.0 171.8 L296.0 170.5 L300.0 169.1 L304.0 167.6 L308.0 166.2 L312.0 164.7 L316.0 163.2 L320.0 161.7 L324.0 160.2 L328.0 158.7 L332.0 157.2 L336.0 155.7 L340.0 154.3 L344.0 152.8 L348.0 151.4 L352.0 150.1 L356.0 148.8 L360.0 147.5 L364.0 146.3 L368.0 145.1 L372.0 143.9 L376.0 142.8 L380.0 141.8 L384.0 140.7 L388.0 139.8 L392.0 138.9 L396.0 138.0 L400.0 137.2 L404.0 136.4 L408.0 135.6 L412.0 134.9 L416.0 134.2 L420.0 133.6 L424.0 133.0 L428.0 132.4 L432.0 131.8 L436.0 131.2 L440.0 130.7 L444.0 130.2 L448.0 129.7 L452.0 129.2 L456.0 128.7 L460.0 128.2 L464.0 127.7 L468.0 127.3 L472.0 126.8 L476.0 126.3 L480.0 125.8 L484.0 125.4 L488.0 124.9 L492.0 124.4 L496.0 124.0 L500.0 123.5 L504.0 123.0 L508.0 122.6 L512.0 122.1 L516.0 121.7 L520.0 121.3 L524.0 120.9 L528.0 120.5 L532.0 120.2 L536.0 119.9 L540.0 119.6 L544.0 119.3 L548.0 119.1 L552.0 119.0 L556.0 118.8 L560.0 118.8 L564.0 118.8 L568.0 118.8 L572.0 118.9 L576.0 119.1 L580.0 119.4 L584.0 119.7 L588.0 120.0 L592.0 120.4 L596.0 120.8 L600.0 121.3 L604.0 121.8 L608.0 122.4 L612.0 123.0 L616.0 123.6 L620.0 124.3 L624.0 125.0 L628.0 125.7 L632.0 126.5 L636.0 127.3 L640.0 128.1 L644.0 129.0 L648.0 129.8 L652.0 130.8 L656.0 131.7 L660.0 132.6 L664.0 133.6 L668.0 134.6 L672.0 135.6 L676.0 136.6 L680.0 137.7 L684.0 138.7 L688.0 139.7 L692.0 140.8 L696.0 141.8 L700.0 142.9 L704.0 144.0 L708.0 145.0 L712.0 146.1 L716.0 147.1 L720.0 148.1 L724.0 149.2 L728.0 150.2 L732.0 151.2 L736.0 152.1 L740.0 153.1 L744.0 154.0 L748.0 154.9 L752.0 155.8 L756.0 156.7 L760.0 157.5 L764.0 158.3 L768.0 159.1 L772.0 159.9 L776.0 160.6 L780.0 161.3 L784.0 161.9 L788.0 162.5 L792.0 163.1" fill="none" pathLength="1" class="ln" stroke="#C5A17C" stroke-width="2.2" stroke-linecap="round"></path><path d="M0.0 225.5 L4.0 226.5 L8.0 227.0 L12.0 226.8 L16.0 226.1 L20.0 224.8 L24.0 223.0 L28.0 220.7 L32.0 218.0 L36.0 214.9 L40.0 211.5 L44.0 208.0 L48.0 204.4 L52.0 200.8 L56.0 197.4 L60.0 194.1 L64.0 191.1 L68.0 188.5 L72.0 186.4 L76.0 184.7 L80.0 183.6 L84.0 183.1 L88.0 183.1 L92.0 183.7 L96.0 184.9 L100.0 186.7 L104.0 188.9 L108.0 191.6 L112.0 194.6 L116.0 197.9 L120.0 201.4 L124.0 205.0 L128.0 208.6 L132.0 212.0 L136.0 215.2 L140.0 218.1 L144.0 220.6 L148.0 222.7 L152.0 224.2 L156.0 225.2 L160.0 225.6 L164.0 225.4 L168.0 224.6 L172.0 223.3 L176.0 221.4 L180.0 219.1 L184.0 216.4 L188.0 213.3 L192.0 210.0 L196.0 206.6 L200.0 203.1 L204.0 199.6 L208.0 196.3 L212.0 193.2 L216.0 190.4 L220.0 187.9 L224.0 185.9 L228.0 184.3 L232.0 183.2 L236.0 182.6 L240.0 182.5 L244.0 182.9 L248.0 183.8 L252.0 185.1 L256.0 186.7 L260.0 188.6 L264.0 190.8 L268.0 193.1 L272.0 195.5 L276.0 197.9 L280.0 200.2 L284.0 202.4 L288.0 204.3 L292.0 206.0 L296.0 207.3 L300.0 208.3 L304.0 208.8 L308.0 209.0 L312.0 208.7 L316.0 208.1 L320.0 207.0 L324.0 205.6 L328.0 203.9 L332.0 201.9 L336.0 199.6 L340.0 197.2 L344.0 194.6 L348.0 192.0 L352.0 189.3 L356.0 186.7 L360.0 184.2 L364.0 181.7 L368.0 179.5 L372.0 177.4 L376.0 175.6 L380.0 173.9 L384.0 172.5 L388.0 171.3 L392.0 170.3 L396.0 169.4 L400.0 168.8 L404.0 168.2 L408.0 167.8 L412.0 167.5 L416.0 167.1 L420.0 166.8 L424.0 166.5 L428.0 166.1 L432.0 165.6 L436.0 165.1 L440.0 164.4 L444.0 163.6 L448.0 162.6 L452.0 161.6 L456.0 160.4 L460.0 159.1 L464.0 157.7 L468.0 156.2 L472.0 154.7 L476.0 153.1 L480.0 151.5 L484.0 149.8 L488.0 148.2 L492.0 146.7 L496.0 145.2 L500.0 143.8 L504.0 142.4 L508.0 141.2 L512.0 140.0 L516.0 139.0 L520.0 138.1 L524.0 137.2 L528.0 136.5 L532.0 135.9 L536.0 135.4 L540.0 134.9 L544.0 134.6 L548.0 134.3 L552.0 134.1 L556.0 133.9 L560.0 133.8 L564.0 133.8 L568.0 133.8 L572.0 133.9 L576.0 134.1 L580.0 134.4 L584.0 134.7 L588.0 135.0 L592.0 135.4 L596.0 135.8 L600.0 136.3 L604.0 136.8 L608.0 137.4 L612.0 138.0 L616.0 138.6 L620.0 139.3 L624.0 140.0 L628.0 140.7 L632.0 141.5 L636.0 142.3 L640.0 143.1 L644.0 144.0 L648.0 144.8 L652.0 145.8 L656.0 146.7 L660.0 147.6 L664.0 148.6 L668.0 149.6 L672.0 150.6 L676.0 151.6 L680.0 152.7 L684.0 153.7 L688.0 154.7 L692.0 155.8 L696.0 156.8 L700.0 157.9 L704.0 159.0 L708.0 160.0 L712.0 161.1 L716.0 162.1 L720.0 163.1 L724.0 164.2 L728.0 165.2 L732.0 166.2 L736.0 167.1 L740.0 168.1 L744.0 169.0 L748.0 169.9 L752.0 170.8 L756.0 171.7 L760.0 172.5 L764.0 173.3 L768.0 174.1 L772.0 174.9 L776.0 175.6 L780.0 176.3 L784.0 176.9 L788.0 177.5 L792.0 178.1" fill="none" pathLength="1" class="ln" stroke="#DCA4A8" stroke-width="2.2" stroke-linecap="round"></path><path d="M0.0 250.6 L4.0 247.7 L8.0 245.0 L12.0 242.3 L16.0 239.8 L20.0 237.4 L24.0 235.3 L28.0 233.3 L32.0 231.6 L36.0 230.1 L40.0 228.9 L44.0 228.0 L48.0 227.4 L52.0 227.1 L56.0 227.0 L60.0 227.3 L64.0 227.9 L68.0 228.8 L72.0 229.9 L76.0 231.3 L80.0 233.0 L84.0 234.9 L88.0 237.1 L92.0 239.4 L96.0 241.9 L100.0 244.5 L104.0 247.3 L108.0 250.1 L112.0 253.0 L116.0 255.9 L120.0 258.8 L124.0 261.7 L128.0 264.4 L132.0 267.0 L136.0 269.4 L140.0 271.6 L144.0 273.5 L148.0 275.3 L152.0 276.7 L156.0 277.9 L160.0 278.7 L164.0 279.3 L168.0 279.5 L172.0 279.4 L176.0 279.0 L180.0 278.3 L184.0 277.2 L188.0 275.9 L192.0 274.3 L196.0 272.4 L200.0 270.3 L204.0 268.0 L208.0 265.5 L212.0 262.9 L216.0 260.1 L220.0 257.2 L224.0 254.2 L228.0 251.2 L232.0 248.2 L236.0 245.2 L240.0 242.2 L244.0 239.4 L248.0 236.6 L252.0 233.9 L256.0 231.4 L260.0 229.1 L264.0 226.9 L268.0 224.9 L272.0 223.1 L276.0 221.6 L280.0 220.2 L284.0 219.0 L288.0 218.0 L292.0 217.3 L296.0 216.7 L300.0 216.3 L304.0 216.1 L308.0 216.0 L312.0 216.0 L316.0 216.2 L320.0 216.5 L324.0 216.8 L328.0 217.1 L332.0 217.5 L336.0 217.9 L340.0 218.3 L344.0 218.7 L348.0 219.0 L352.0 219.2 L356.0 219.3 L360.0 219.3 L364.0 219.2 L368.0 218.9 L372.0 218.5 L376.0 218.0 L380.0 217.3 L384.0 216.4 L388.0 215.4 L392.0 214.2 L396.0 212.9 L400.0 211.4 L404.0 209.7 L408.0 207.9 L412.0 206.0 L416.0 204.0 L420.0 201.9 L424.0 199.7 L428.0 197.5 L432.0 195.1 L436.0 192.8 L440.0 190.4 L444.0 188.0 L448.0 185.6 L452.0 183.2 L456.0 180.9 L460.0 178.6 L464.0 176.3 L468.0 174.1 L472.0 172.0 L476.0 170.0 L480.0 168.1 L484.0 166.2 L488.0 164.5 L492.0 162.8 L496.0 161.3 L500.0 159.8 L504.0 158.5 L508.0 157.2 L512.0 156.0 L516.0 155.0 L520.0 154.0 L524.0 153.2 L528.0 152.4 L532.0 151.7 L536.0 151.1 L540.0 150.5 L544.0 150.1 L548.0 149.7 L552.0 149.4 L556.0 149.1 L560.0 149.0 L564.0 148.9 L568.0 148.9 L572.0 149.0 L576.0 149.1 L580.0 149.4 L584.0 149.7 L588.0 150.0 L592.0 150.4 L596.0 150.8 L600.0 151.3 L604.0 151.8 L608.0 152.4 L612.0 153.0 L616.0 153.6 L620.0 154.3 L624.0 155.0 L628.0 155.7 L632.0 156.5 L636.0 157.3 L640.0 158.1 L644.0 159.0 L648.0 159.8 L652.0 160.8 L656.0 161.7 L660.0 162.6 L664.0 163.6 L668.0 164.6 L672.0 165.6 L676.0 166.6 L680.0 167.7 L684.0 168.7 L688.0 169.7 L692.0 170.8 L696.0 171.8 L700.0 172.9 L704.0 174.0 L708.0 175.0 L712.0 176.1 L716.0 177.1 L720.0 178.1 L724.0 179.2 L728.0 180.2 L732.0 181.2 L736.0 182.1 L740.0 183.1 L744.0 184.0 L748.0 184.9 L752.0 185.8 L756.0 186.7 L760.0 187.5 L764.0 188.3 L768.0 189.1 L772.0 189.9 L776.0 190.6 L780.0 191.3 L784.0 191.9 L788.0 192.5 L792.0 193.1" fill="none" pathLength="1" class="ln" stroke="#B4A5CF" stroke-width="2.2" stroke-linecap="round"></path><path d="M0.0 285.2 L4.0 286.0 L8.0 287.0 L12.0 288.3 L16.0 289.7 L20.0 291.2 L24.0 292.9 L28.0 294.6 L32.0 296.5 L36.0 298.4 L40.0 300.3 L44.0 302.2 L48.0 304.1 L52.0 305.9 L56.0 307.6 L60.0 309.3 L64.0 310.8 L68.0 312.1 L72.0 313.3 L76.0 314.2 L80.0 315.0 L84.0 315.6 L88.0 315.9 L92.0 316.0 L96.0 315.9 L100.0 315.5 L104.0 314.9 L108.0 314.1 L112.0 313.2 L116.0 312.0 L120.0 310.6 L124.0 309.1 L128.0 307.3 L132.0 305.5 L136.0 303.5 L140.0 301.4 L144.0 299.2 L148.0 297.0 L152.0 294.9 L156.0 292.7 L160.0 290.6 L164.0 288.6 L168.0 286.7 L172.0 285.0 L176.0 283.4 L180.0 282.0 L184.0 280.7 L188.0 279.7 L192.0 278.8 L196.0 278.2 L200.0 277.7 L204.0 277.5 L208.0 277.4 L212.0 277.5 L216.0 277.7 L220.0 278.1 L224.0 278.6 L228.0 279.2 L232.0 279.9 L236.0 280.6 L240.0 281.4 L244.0 282.1 L248.0 282.8 L252.0 283.4 L256.0 284.0 L260.0 284.4 L264.0 284.8 L268.0 285.0 L272.0 285.0 L276.0 284.9 L280.0 284.6 L284.0 284.1 L288.0 283.4 L292.0 282.5 L296.0 281.4 L300.0 280.1 L304.0 278.6 L308.0 276.9 L312.0 275.1 L316.0 273.1 L320.0 271.0 L324.0 268.8 L328.0 266.4 L332.0 264.0 L336.0 261.4 L340.0 258.9 L344.0 256.2 L348.0 253.6 L352.0 250.9 L356.0 248.3 L360.0 245.7 L364.0 243.1 L368.0 240.6 L372.0 238.1 L376.0 235.6 L380.0 233.3 L384.0 231.0 L388.0 228.8 L392.0 226.7 L396.0 224.6 L400.0 222.6 L404.0 220.7 L408.0 218.8 L412.0 217.0 L416.0 215.2 L420.0 213.4 L424.0 211.7 L428.0 210.0 L432.0 208.4 L436.0 206.7 L440.0 205.1 L444.0 203.4 L448.0 201.8 L452.0 200.1 L456.0 198.4 L460.0 196.7 L464.0 195.0 L468.0 193.3 L472.0 191.6 L476.0 189.8 L480.0 188.1 L484.0 186.4 L488.0 184.7 L492.0 183.0 L496.0 181.3 L500.0 179.7 L504.0 178.1 L508.0 176.5 L512.0 175.1 L516.0 173.7 L520.0 172.3 L524.0 171.1 L528.0 169.9 L532.0 168.8 L536.0 167.9 L540.0 167.0 L544.0 166.2 L548.0 165.6 L552.0 165.0 L556.0 164.6 L560.0 164.3 L564.0 164.1 L568.0 164.0 L572.0 164.0 L576.0 164.1 L580.0 164.4 L584.0 164.7 L588.0 165.0 L592.0 165.4 L596.0 165.8 L600.0 166.3 L604.0 166.8 L608.0 167.4 L612.0 168.0 L616.0 168.6 L620.0 169.3 L624.0 170.0 L628.0 170.7 L632.0 171.5 L636.0 172.3 L640.0 173.1 L644.0 174.0 L648.0 174.8 L652.0 175.8 L656.0 176.7 L660.0 177.6 L664.0 178.6 L668.0 179.6 L672.0 180.6 L676.0 181.6 L680.0 182.7 L684.0 183.7 L688.0 184.7 L692.0 185.8 L696.0 186.8 L700.0 187.9 L704.0 189.0 L708.0 190.0 L712.0 191.1 L716.0 192.1 L720.0 193.1 L724.0 194.2 L728.0 195.2 L732.0 196.2 L736.0 197.1 L740.0 198.1 L744.0 199.0 L748.0 199.9 L752.0 200.8 L756.0 201.7 L760.0 202.5 L764.0 203.3 L768.0 204.1 L772.0 204.9 L776.0 205.6 L780.0 206.3 L784.0 206.9 L788.0 207.5 L792.0 208.1" fill="none" pathLength="1" class="ln" stroke="#E7C477" stroke-width="2.2" stroke-linecap="round"></path><ellipse cx="612" cy="145.5" rx="8" ry="5.8" transform="rotate(-20 612 145.5)" fill="#91AEC5"></ellipse><line x1="619.2" x2="619.2" y1="144.5" y2="107.5" stroke="#91AEC5" stroke-width="1.6"></line><ellipse cx="664" cy="111.1" rx="8" ry="5.8" transform="rotate(-20 664 111.1)" fill="#DCA4A8"></ellipse><line x1="671.2" x2="671.2" y1="110.1" y2="73.1" stroke="#DCA4A8" stroke-width="1.6"></line><ellipse cx="716" cy="154.6" rx="8" ry="5.8" transform="rotate(-20 716 154.6)" fill="#92AA91"></ellipse><line x1="723.2" x2="723.2" y1="153.6" y2="116.6" stroke="#92AA91" stroke-width="1.6"></line><ellipse cx="758" cy="119.6" rx="8" ry="5.8" transform="rotate(-20 758 119.6)" fill="#B4A5CF"></ellipse><line x1="765.2" x2="765.2" y1="118.6" y2="81.6" stroke="#B4A5CF" stroke-width="1.6"></line></svg></div>
+<div style="position: absolute; left: 60px; right: 60px; bottom: 64px; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px">
+<p data-a style="margin: 0; font-size: 22px; line-height: 1.5; color: #51463E">공감과 의사소통 8조<br>공감소통북</p>
+<div style="display: flex; gap: 7px; padding-bottom: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background-color: #91AEC5"></span><span style="width: 8px; height: 8px; border-radius: 50%; background-color: #92AA91"></span><span style="width: 8px; height: 8px; border-radius: 50%; background-color: #C5A17C"></span><span style="width: 8px; height: 8px; border-radius: 50%; background-color: #DCA4A8"></span><span style="width: 8px; height: 8px; border-radius: 50%; background-color: #B4A5CF"></span><span style="width: 8px; height: 8px; border-radius: 50%; background-color: #E7C477"></span></div>
+</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p2" aria-label="2쪽" style="--acc:#C5A17C">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="image" aria-label="삽화 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: none; overflow: hidden">
+<img src="img/p02.jpg" alt="책상에 둘러앉아 이야기를 나누는 여섯 명의 대학생" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+
+<div style="position: absolute; left: 45px; top: 475px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #C5A17C; flex: none"></span><span>PROLOGUE</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">여섯 개의 서로 다른 색</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>새 학기 첫 수업에서<br>우리 여섯 명은 한 조가 되었습니다.</p>
+<p data-a>좋아하는 것도, 생각하는 방식도,<br>말하는 속도도 조금씩 달랐습니다.</p>
+<p data-a style="font-size: 26px; font-weight: 700; line-height: 1.62">같은 수업을 들었지만<br>서로를 잘 알지는 못했습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">2</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p3" aria-label="3쪽" style="--acc:#C5A17C">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="image" aria-label="삽화 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: none; overflow: hidden">
+<img src="img/p03.jpg" alt="둘러앉아 공감이란 무엇인지 이야기하는 여섯 명" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+
+<div style="position: absolute; left: 45px; top: 475px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #C5A17C; flex: none"></span><span>PROLOGUE</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">공감이란 무엇일까?</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>과목 이름은 ‘공감과 의사소통’이었습니다.</p>
+<p data-a>처음에는 공감을 상대의 이야기를 잘 들어 주고<br>따뜻하게 말해 주는 것 정도로 생각했습니다.</p>
+<p data-a>그렇다면 상대의 마음을 이해한다는 것은<br>정확히 무엇일까요?</p>
+<p data-a style="font-size: 26px; font-weight: 700; line-height: 1.62">우리는 한 학기 동안 여러 활동을 하며<br>그 답을 찾아보았습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">3</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p4" aria-label="4쪽" style="--acc:#DCA4A8">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="image" aria-label="삽화 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: none; overflow: hidden">
+<img loading="lazy" src="img/p04.jpg" alt="퍼스널컬러 천과 색상표를 살펴보는 여섯 명" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+
+<div style="position: absolute; left: 45px; top: 475px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #DCA4A8; flex: none"></span><span>CHAPTER 01. 너의 색을 발견하다</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">너에게 어울리는 색</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>첫 활동은 퍼스널컬러 진단이었습니다.</p>
+<p data-a>서로의 얼굴에 여러 색의 천을 대 보며<br>어떤 색이 어울리는지 살폈습니다.</p>
+<p data-a>“너는 이 색이 잘 어울리는 것 같아.”</p>
+<p data-a>“우리 조에는 겨울 타입이 없네?”</p>
+<p data-a style="font-size: 26px; font-weight: 700; line-height: 1.62">평소 눈여겨보지 않던 서로의 얼굴을<br>그렇게 오래 본 것은 처음이었습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">4</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p5" aria-label="5쪽" style="--acc:#DCA4A8">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+
+<div style="position: absolute; left: 45px; top: 260px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #DCA4A8; flex: none"></span><span>CHAPTER 01. 너의 색을 발견하다</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 42px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">다르다는 것은</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 30.0px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>누군가에게 잘 어울리는 색이<br>다른 사람에게는 어울리지 않았습니다.</p>
+<p data-a>그렇다고 어느 색이 더 낫거나<br>어느 사람이 더 특별한 것은 아니었습니다.<br>어울리는 색이 사람마다 다를 뿐이었습니다.</p>
+<p data-a>마음도 비슷하다고 생각했습니다.</p>
+<p data-a style="font-size: 32.0px; font-weight: 700; line-height: 1.62">내가 좋아하는 것을 상대도 좋아할 거라고<br>단정할 수는 없습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">5</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p6" aria-label="6쪽" style="--acc:#DCA4A8">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div style="position: absolute; left: 45px; top: 200px; width: 704px; display: flex; justify-content: center"><svg data-a data-deco width="704" height="90" viewBox="0 0 704 90" aria-hidden="true"><circle cx="227.0" cy="45" r="27" fill="#91AEC5" fill-opacity="0.72"></circle><circle cx="277.0" cy="45" r="27" fill="#92AA91" fill-opacity="0.72"></circle><circle cx="327.0" cy="45" r="27" fill="#C5A17C" fill-opacity="0.72"></circle><circle cx="377.0" cy="45" r="27" fill="#DCA4A8" fill-opacity="0.72"></circle><circle cx="427.0" cy="45" r="27" fill="#B4A5CF" fill-opacity="0.72"></circle><circle cx="477.0" cy="45" r="27" fill="#E7C477" fill-opacity="0.72"></circle></svg></div>
+<div style="position: absolute; left: 45px; top: 356px; width: 704px; display: flex; flex-direction: column; align-items: center; text-align: center">
+<div data-a style="display: flex; align-items: center; gap: 9px; font-size: 17px; letter-spacing: 0.14em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #DCA4A8"></span><span>EMPATHY NOTE 01</span></div>
+<p data-a style="margin: 18px 0 0; font-size: 19px; letter-spacing: 0.04em; color: #A18B75">우리가 발견한 첫 번째 공감</p>
+<h1 data-a style="margin: 8px 0 0; font-size: 38px; line-height: 1.35; font-weight: 700; color: #51463E">관심과 다름의 존중</h1>
+<div style="width: 36px; height: 1.5px; margin: 22px 0 28px; background-color: #DCA4A8"></div>
+<div style="display: flex; flex-direction: column; gap: 18px; font-size: 25.0px; line-height: 1.78; color: #51463E">
+<p data-a>공감은 상대에게 관심을 갖는 데서 시작합니다.</p>
+<p data-a>내 기준으로 판단하기 전에,<br>상대가 어떤 사람인지 먼저 알아보려는 태도입니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 72px; width: 650px; bottom: 104px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center">
+<div style="width: 100%; height: 1px; background-color: #DCA4A8; opacity: 0.7"></div>
+<p data-a style="margin: 0; padding: 6px 0; font-size: 30.0px; line-height: 1.5; font-weight: 700; color: #51463E">다른 것은 틀린 것이 아닙니다.</p>
+<div style="width: 100%; height: 1px; background-color: #DCA4A8; opacity: 0.7"></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">6</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p7" aria-label="7쪽" style="--acc:#92AA91">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="image" aria-label="삽화 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: none; overflow: hidden">
+<img loading="lazy" src="img/p07.jpg" alt="떨어지는 막대를 잡으려 손을 뻗는 여섯 명" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+
+<div style="position: absolute; left: 45px; top: 475px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #92AA91; flex: none"></span><span>CHAPTER 02. 너의 박자에 귀 기울이다</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">하나, 둘, 셋!</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>음악 수업에서는 막대 게임을 했습니다.</p>
+<p data-a>각자 막대 하나를 세워 잡고 있다가,<br>신호에 맞춰 동시에 손을 놓고<br>옆 사람의 막대를 잡는 게임입니다.</p>
+<p data-a style="font-size: 26px; font-weight: 700; line-height: 1.62">간단해 보였지만 생각보다 어려웠습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">7</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p8" aria-label="8쪽" style="--acc:#92AA91">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="image" aria-label="삽화 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: none; overflow: hidden">
+<img loading="lazy" src="img/p08.jpg" alt="막대를 하나씩 세워 잡고 게임을 준비하는 여섯 명" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+
+<div style="position: absolute; left: 45px; top: 475px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #92AA91; flex: none"></span><span>CHAPTER 02. 너의 박자에 귀 기울이다</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">서로 다른 타이밍</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>누군가는 너무 일찍 손을 놓았고,<br>누군가는 한 박자 늦게 손을 뻗었습니다.</p>
+<p data-a>막대가 계속 바닥에 떨어졌습니다.</p>
+<p data-a>다들 열심히 했지만 움직임이 맞지 않았습니다.</p>
+<p data-a style="font-size: 26px; font-weight: 700; line-height: 1.62">혼자 잘한다고 되는 게임이 아니었습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">8</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p9" aria-label="9쪽" style="--acc:#92AA91">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="video" aria-label="영상 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: 1px solid #E4D9C8; overflow: hidden">
+<div data-placeholder="video" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true"><circle cx="22" cy="22" r="20.5" stroke="#B9A893" stroke-width="1.3"></circle><path d="M18 14.5l12 7.5-12 7.5z" fill="#B9A893"></path></svg></div>
+</div>
+<div style="position: absolute; left: 45px; top: 452px; display: flex; align-items: center; gap: 7px; font-size: 15px; letter-spacing: 0.02em; color: #A18B75"><svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true"><path d="M0 0l9 5-9 5z" fill="#92AA91"></path></svg><span>영상 · 우리의 막대 협동 게임</span></div>
+<div style="position: absolute; left: 45px; top: 497px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #92AA91; flex: none"></span><span>CHAPTER 02. 너의 박자에 귀 기울이다</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">조금씩, 서로에게 맞춰 가다</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>다시 해 보았습니다.</p>
+<p data-a>이번에는 내 막대보다 옆 사람의 손을 보았습니다.<br>상대가 언제 움직이는지 살피고,<br>필요하면 조금 기다렸습니다.</p>
+<p data-a style="font-size: 26px; font-weight: 700; line-height: 1.62">그러자 여섯 명의 움직임이 점점 맞아 갔습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">9</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p9v" aria-label="9-1쪽" style="--acc:#92AA91">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'MaruBuri', 'Nanum Myeongjo', serif; color: #51463E; word-break: keep-all">
+<div data-a style="position: absolute; left: 116px; top: 40px; width: 562px; display: flex; align-items: center; justify-content: space-between; height: 22px; font-size: 15px; letter-spacing: 0.06em; color: #A18B75"><span style="display: flex; align-items: center; gap: 9px"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #92AA91"></span>CHAPTER 02. 너의 박자에 귀 기울이다</span><span>영상 · 우리의 막대 협동 게임</span></div>
+<div data-a data-frame="video-full" style="position: absolute; left: 116px; top: 78px; width: 562px; height: 999px; background-color: #1f1a16; overflow: hidden"><video src="video/p09.mp4" poster="video/p09-poster.jpg" playsinline preload="metadata" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"></video></div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p10" aria-label="10쪽" style="--acc:#92AA91">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div style="position: absolute; left: 45px; top: 160px; width: 704px; display: flex; justify-content: center"><svg data-a data-deco width="704" height="170" viewBox="0 0 704 170" aria-hidden="true"><path d="M0.0 30.0 L4.0 32.4 L8.0 34.9 L12.0 37.2 L16.0 39.4 L20.0 41.5 L24.0 43.3 L28.0 44.9 L32.0 46.3 L36.0 47.4 L40.0 48.2 L44.0 48.7 L48.0 48.8 L52.0 48.7 L56.0 48.2 L60.0 47.4 L64.0 46.4 L68.0 45.1 L72.0 43.5 L76.0 41.8 L80.0 39.8 L84.0 37.8 L88.0 35.7 L92.0 33.5 L96.0 31.3 L100.0 29.2 L104.0 27.1 L108.0 25.2 L112.0 23.4 L116.0 21.9 L120.0 20.5 L124.0 19.4 L128.0 18.6 L132.0 18.0 L136.0 17.8 L140.0 17.9 L144.0 18.2 L148.0 18.9 L152.0 19.9 L156.0 21.2 L160.0 22.7 L164.0 24.5 L168.0 26.5 L172.0 28.6 L176.0 31.0 L180.0 33.4 L184.0 36.0 L188.0 38.6 L192.0 41.2 L196.0 43.7 L200.0 46.3 L204.0 48.7 L208.0 51.0 L212.0 53.2 L216.0 55.2 L220.0 57.0 L224.0 58.6 L228.0 59.9 L232.0 61.1 L236.0 61.9 L240.0 62.6 L244.0 63.0 L248.0 63.1 L252.0 63.0 L256.0 62.7 L260.0 62.2 L264.0 61.5 L268.0 60.6 L272.0 59.5 L276.0 58.4 L280.0 57.1 L284.0 55.7 L288.0 54.3 L292.0 52.9 L296.0 51.4 L300.0 50.0 L304.0 48.6 L308.0 47.2 L312.0 46.0 L316.0 44.8 L320.0 43.8 L324.0 42.9 L328.0 42.1 L332.0 41.5 L336.0 41.0 L340.0 40.8 L344.0 40.7 L348.0 40.8 L352.0 41.0 L356.0 41.5 L360.0 42.2 L364.0 43.0 L368.0 44.0 L372.0 45.2 L376.0 46.6 L380.0 48.1 L384.0 49.7 L388.0 51.5 L392.0 53.4 L396.0 55.4 L400.0 57.5 L404.0 59.6 L408.0 61.8 L412.0 64.1 L416.0 66.3 L420.0 68.5 L424.0 70.7 L428.0 72.9 L432.0 74.9 L436.0 76.9 L440.0 78.8 L444.0 80.5 L448.0 82.0 L452.0 83.4 L456.0 84.6 L460.0 85.6 L464.0 86.3 L468.0 86.8 L472.0 87.1 L476.0 87.2 L480.0 86.9 L484.0 86.5 L488.0 85.8 L492.0 84.8 L496.0 83.6 L500.0 82.2 L504.0 80.7 L508.0 78.9 L512.0 77.0 L516.0 75.0 L520.0 72.8 L524.0 70.6 L528.0 68.4 L532.0 66.2 L536.0 64.0 L540.0 61.9 L544.0 60.0 L548.0 58.1 L552.0 56.4 L556.0 55.0 L560.0 53.7 L564.0 52.7 L568.0 52.0 L572.0 51.6 L576.0 51.5 L580.0 51.6 L584.0 52.1 L588.0 52.9 L592.0 54.0 L596.0 55.4 L600.0 57.0 L604.0 58.8 L608.0 60.9 L612.0 63.2 L616.0 65.6 L620.0 68.1 L624.0 70.7 L628.0 73.3 L632.0 75.9 L636.0 78.5 L640.0 81.1 L644.0 83.5 L648.0 85.7 L652.0 87.8 L656.0 89.7 L660.0 91.4 L664.0 92.8 L668.0 93.9 L672.0 94.8 L676.0 95.3 L680.0 95.5 L684.0 95.4 L688.0 95.0 L692.0 94.2 L696.0 93.2 L700.0 91.9 L704.0 90.3" fill="none" pathLength="1" class="ln" stroke="#91AEC5" stroke-width="1.4" stroke-linecap="round"></path><path d="M0.0 70.9 L4.0 70.5 L8.0 69.7 L12.0 68.6 L16.0 67.2 L20.0 65.6 L24.0 63.9 L28.0 62.1 L32.0 60.3 L36.0 58.7 L40.0 57.2 L44.0 55.9 L48.0 55.0 L52.0 54.4 L56.0 54.2 L60.0 54.4 L64.0 54.9 L68.0 55.8 L72.0 57.0 L76.0 58.4 L80.0 60.0 L84.0 61.7 L88.0 63.5 L92.0 65.2 L96.0 66.9 L100.0 68.3 L104.0 69.4 L108.0 70.3 L112.0 70.8 L116.0 71.0 L120.0 70.7 L124.0 70.2 L128.0 69.2 L132.0 68.0 L136.0 66.6 L140.0 65.0 L144.0 63.2 L148.0 61.5 L152.0 59.8 L156.0 58.3 L160.0 56.9 L164.0 55.8 L168.0 55.0 L172.0 54.6 L176.0 54.5 L180.0 54.9 L184.0 55.6 L188.0 56.6 L192.0 58.1 L196.0 59.8 L200.0 61.7 L204.0 63.8 L208.0 66.0 L212.0 68.2 L216.0 70.4 L220.0 72.5 L224.0 74.5 L228.0 76.2 L232.0 77.7 L236.0 78.9 L240.0 79.8 L244.0 80.4 L248.0 80.7 L252.0 80.7 L256.0 80.4 L260.0 79.9 L264.0 79.2 L268.0 78.4 L272.0 77.4 L276.0 76.4 L280.0 75.3 L284.0 74.2 L288.0 73.1 L292.0 72.1 L296.0 71.2 L300.0 70.3 L304.0 69.5 L308.0 68.8 L312.0 68.1 L316.0 67.5 L320.0 67.0 L324.0 66.5 L328.0 66.0 L332.0 65.5 L336.0 65.0 L340.0 64.5 L344.0 64.0 L348.0 63.4 L352.0 62.9 L356.0 62.4 L360.0 61.9 L364.0 61.4 L368.0 61.1 L372.0 60.8 L376.0 60.7 L380.0 60.8 L384.0 61.1 L388.0 61.5 L392.0 62.2 L396.0 63.2 L400.0 64.3 L404.0 65.8 L408.0 67.4 L412.0 69.3 L416.0 71.4 L420.0 73.6 L424.0 75.9 L428.0 78.3 L432.0 80.7 L436.0 83.2 L440.0 85.5 L444.0 87.8 L448.0 89.8 L452.0 91.7 L456.0 93.3 L460.0 94.7 L464.0 95.8 L468.0 96.5 L472.0 96.9 L476.0 97.0 L480.0 96.8 L484.0 96.2 L488.0 95.3 L492.0 94.1 L496.0 92.6 L500.0 90.9 L504.0 89.0 L508.0 86.8 L512.0 84.6 L516.0 82.2 L520.0 79.8 L524.0 77.3 L528.0 74.8 L532.0 72.3 L536.0 70.0 L540.0 67.7 L544.0 65.5 L548.0 63.6 L552.0 61.8 L556.0 60.3 L560.0 58.9 L564.0 57.9 L568.0 57.2 L572.0 56.7 L576.0 56.5 L580.0 56.7 L584.0 57.2 L588.0 57.9 L592.0 59.0 L596.0 60.4 L600.0 62.0 L604.0 63.8 L608.0 65.9 L612.0 68.2 L616.0 70.6 L620.0 73.1 L624.0 75.7 L628.0 78.3 L632.0 80.9 L636.0 83.5 L640.0 86.1 L644.0 88.5 L648.0 90.7 L652.0 92.8 L656.0 94.7 L660.0 96.4 L664.0 97.8 L668.0 98.9 L672.0 99.8 L676.0 100.3 L680.0 100.5 L684.0 100.4 L688.0 100.0 L692.0 99.2 L696.0 98.2 L700.0 96.9 L704.0 95.3" fill="none" pathLength="1" class="ln" stroke="#92AA91" stroke-width="2.2" stroke-linecap="round"></path><path d="M0.0 96.0 L4.0 93.9 L8.0 91.8 L12.0 89.7 L16.0 87.7 L20.0 85.7 L24.0 83.8 L28.0 82.1 L32.0 80.4 L36.0 78.9 L40.0 77.5 L44.0 76.3 L48.0 75.2 L52.0 74.3 L56.0 73.5 L60.0 72.9 L64.0 72.5 L68.0 72.3 L72.0 72.2 L76.0 72.3 L80.0 72.6 L84.0 73.0 L88.0 73.5 L92.0 74.2 L96.0 75.0 L100.0 75.9 L104.0 76.9 L108.0 78.0 L112.0 79.1 L116.0 80.4 L120.0 81.7 L124.0 83.0 L128.0 84.4 L132.0 85.8 L136.0 87.2 L140.0 88.6 L144.0 90.1 L148.0 91.5 L152.0 92.9 L156.0 94.3 L160.0 95.7 L164.0 97.0 L168.0 98.3 L172.0 99.6 L176.0 100.8 L180.0 102.0 L184.0 103.2 L188.0 104.2 L192.0 105.3 L196.0 106.2 L200.0 107.1 L204.0 107.9 L208.0 108.6 L212.0 109.3 L216.0 109.8 L220.0 110.2 L224.0 110.5 L228.0 110.7 L232.0 110.8 L236.0 110.7 L240.0 110.5 L244.0 110.2 L248.0 109.7 L252.0 109.1 L256.0 108.3 L260.0 107.4 L264.0 106.3 L268.0 105.0 L272.0 103.6 L276.0 102.1 L280.0 100.5 L284.0 98.7 L288.0 96.8 L292.0 94.8 L296.0 92.7 L300.0 90.5 L304.0 88.3 L308.0 86.1 L312.0 83.9 L316.0 81.7 L320.0 79.5 L324.0 77.4 L328.0 75.4 L332.0 73.5 L336.0 71.7 L340.0 70.1 L344.0 68.7 L348.0 67.4 L352.0 66.4 L356.0 65.6 L360.0 65.1 L364.0 64.8 L368.0 64.8 L372.0 65.1 L376.0 65.6 L380.0 66.4 L384.0 67.4 L388.0 68.7 L392.0 70.2 L396.0 72.0 L400.0 73.9 L404.0 76.0 L408.0 78.2 L412.0 80.5 L416.0 82.9 L420.0 85.4 L424.0 87.9 L428.0 90.3 L432.0 92.7 L436.0 95.0 L440.0 97.2 L444.0 99.2 L448.0 101.0 L452.0 102.6 L456.0 103.9 L460.0 105.0 L464.0 105.8 L468.0 106.3 L472.0 106.5 L476.0 106.4 L480.0 105.9 L484.0 105.2 L488.0 104.2 L492.0 102.8 L496.0 101.2 L500.0 99.4 L504.0 97.3 L508.0 95.0 L512.0 92.6 L516.0 90.0 L520.0 87.4 L524.0 84.7 L528.0 82.0 L532.0 79.3 L536.0 76.7 L540.0 74.2 L544.0 71.8 L548.0 69.6 L552.0 67.6 L556.0 65.9 L560.0 64.5 L564.0 63.3 L568.0 62.4 L572.0 61.9 L576.0 61.6 L580.0 61.8 L584.0 62.2 L588.0 62.9 L592.0 64.0 L596.0 65.4 L600.0 67.0 L604.0 68.8 L608.0 70.9 L612.0 73.2 L616.0 75.6 L620.0 78.1 L624.0 80.7 L628.0 83.3 L632.0 85.9 L636.0 88.5 L640.0 91.1 L644.0 93.5 L648.0 95.7 L652.0 97.8 L656.0 99.7 L660.0 101.4 L664.0 102.8 L668.0 103.9 L672.0 104.8 L676.0 105.3 L680.0 105.5 L684.0 105.4 L688.0 105.0 L692.0 104.2 L696.0 103.2 L700.0 101.9 L704.0 100.3" fill="none" pathLength="1" class="ln" stroke="#C5A17C" stroke-width="1.4" stroke-linecap="round"></path><path d="M0.0 131.8 L4.0 134.0 L8.0 135.6 L12.0 136.6 L16.0 136.9 L20.0 136.5 L24.0 135.4 L28.0 133.7 L32.0 131.5 L36.0 128.8 L40.0 126.0 L44.0 123.1 L48.0 120.3 L52.0 117.8 L56.0 115.7 L60.0 114.1 L64.0 113.1 L68.0 112.8 L72.0 113.2 L76.0 114.2 L80.0 115.7 L84.0 117.7 L88.0 120.0 L92.0 122.4 L96.0 124.8 L100.0 127.0 L104.0 128.9 L108.0 130.3 L112.0 131.2 L116.0 131.4 L120.0 130.9 L124.0 129.8 L128.0 128.1 L132.0 125.8 L136.0 123.2 L140.0 120.2 L144.0 117.2 L148.0 114.1 L152.0 111.3 L156.0 108.8 L160.0 106.8 L164.0 105.3 L168.0 104.4 L172.0 104.2 L176.0 104.6 L180.0 105.6 L184.0 107.1 L188.0 109.0 L192.0 111.2 L196.0 113.6 L200.0 116.0 L204.0 118.3 L208.0 120.3 L212.0 122.1 L216.0 123.4 L220.0 124.3 L224.0 124.6 L228.0 124.5 L232.0 124.0 L236.0 123.0 L240.0 121.8 L244.0 120.4 L248.0 118.8 L252.0 117.2 L256.0 115.6 L260.0 114.3 L264.0 113.1 L268.0 112.2 L272.0 111.5 L276.0 111.1 L280.0 111.0 L284.0 111.0 L288.0 111.1 L292.0 111.4 L296.0 111.5 L300.0 111.6 L304.0 111.5 L308.0 111.1 L312.0 110.4 L316.0 109.4 L320.0 108.0 L324.0 106.3 L328.0 104.2 L332.0 101.9 L336.0 99.4 L340.0 96.8 L344.0 94.2 L348.0 91.6 L352.0 89.2 L356.0 87.0 L360.0 85.1 L364.0 83.6 L368.0 82.5 L372.0 81.9 L376.0 81.7 L380.0 82.0 L384.0 82.7 L388.0 83.8 L392.0 85.2 L396.0 86.9 L400.0 88.8 L404.0 90.9 L408.0 93.0 L412.0 95.1 L416.0 97.2 L420.0 99.3 L424.0 101.2 L428.0 102.9 L432.0 104.5 L436.0 106.0 L440.0 107.2 L444.0 108.3 L448.0 109.2 L452.0 109.9 L456.0 110.4 L460.0 110.8 L464.0 111.0 L468.0 111.1 L472.0 110.9 L476.0 110.6 L480.0 110.1 L484.0 109.4 L488.0 108.4 L492.0 107.2 L496.0 105.8 L500.0 104.2 L504.0 102.3 L508.0 100.2 L512.0 98.0 L516.0 95.5 L520.0 93.0 L524.0 90.3 L528.0 87.6 L532.0 84.9 L536.0 82.3 L540.0 79.7 L544.0 77.3 L548.0 75.0 L552.0 73.0 L556.0 71.2 L560.0 69.7 L564.0 68.4 L568.0 67.5 L572.0 67.0 L576.0 66.7 L580.0 66.8 L584.0 67.2 L588.0 68.0 L592.0 69.0 L596.0 70.4 L600.0 72.0 L604.0 73.8 L608.0 75.9 L612.0 78.2 L616.0 80.6 L620.0 83.1 L624.0 85.7 L628.0 88.3 L632.0 90.9 L636.0 93.5 L640.0 96.1 L644.0 98.5 L648.0 100.7 L652.0 102.8 L656.0 104.7 L660.0 106.4 L664.0 107.8 L668.0 108.9 L672.0 109.8 L676.0 110.3 L680.0 110.5 L684.0 110.4 L688.0 110.0 L692.0 109.2 L696.0 108.2 L700.0 106.9 L704.0 105.3" fill="none" pathLength="1" class="ln" stroke="#DCA4A8" stroke-width="1.4" stroke-linecap="round"></path><path d="M0.0 163.5 L4.0 161.7 L8.0 159.7 L12.0 157.6 L16.0 155.4 L20.0 153.1 L24.0 150.7 L28.0 148.3 L32.0 146.0 L36.0 143.7 L40.0 141.5 L44.0 139.4 L48.0 137.5 L52.0 135.7 L56.0 134.1 L60.0 132.7 L64.0 131.5 L68.0 130.5 L72.0 129.8 L76.0 129.2 L80.0 128.9 L84.0 128.9 L88.0 129.0 L92.0 129.4 L96.0 129.9 L100.0 130.6 L104.0 131.5 L108.0 132.5 L112.0 133.6 L116.0 134.8 L120.0 136.1 L124.0 137.4 L128.0 138.7 L132.0 140.0 L136.0 141.3 L140.0 142.6 L144.0 143.8 L148.0 144.9 L152.0 145.9 L156.0 146.8 L160.0 147.6 L164.0 148.2 L168.0 148.7 L172.0 149.1 L176.0 149.3 L180.0 149.4 L184.0 149.3 L188.0 149.1 L192.0 148.8 L196.0 148.3 L200.0 147.7 L204.0 147.0 L208.0 146.2 L212.0 145.3 L216.0 144.3 L220.0 143.2 L224.0 142.1 L228.0 140.9 L232.0 139.7 L236.0 138.4 L240.0 137.1 L244.0 135.8 L248.0 134.4 L252.0 133.0 L256.0 131.7 L260.0 130.3 L264.0 128.9 L268.0 127.5 L272.0 126.1 L276.0 124.7 L280.0 123.3 L284.0 121.9 L288.0 120.5 L292.0 119.1 L296.0 117.7 L300.0 116.3 L304.0 115.0 L308.0 113.7 L312.0 112.4 L316.0 111.1 L320.0 109.8 L324.0 108.7 L328.0 107.5 L332.0 106.4 L336.0 105.4 L340.0 104.5 L344.0 103.6 L348.0 102.9 L352.0 102.2 L356.0 101.7 L360.0 101.3 L364.0 101.0 L368.0 100.9 L372.0 100.9 L376.0 101.0 L380.0 101.2 L384.0 101.7 L388.0 102.2 L392.0 102.9 L396.0 103.6 L400.0 104.5 L404.0 105.5 L408.0 106.6 L412.0 107.8 L416.0 109.0 L420.0 110.2 L424.0 111.4 L428.0 112.6 L432.0 113.8 L436.0 114.9 L440.0 116.0 L444.0 116.9 L448.0 117.7 L452.0 118.3 L456.0 118.8 L460.0 119.1 L464.0 119.2 L468.0 119.0 L472.0 118.7 L476.0 118.1 L480.0 117.2 L484.0 116.1 L488.0 114.8 L492.0 113.3 L496.0 111.5 L500.0 109.6 L504.0 107.4 L508.0 105.1 L512.0 102.7 L516.0 100.2 L520.0 97.5 L524.0 94.9 L528.0 92.2 L532.0 89.6 L536.0 87.0 L540.0 84.6 L544.0 82.2 L548.0 80.1 L552.0 78.1 L556.0 76.4 L560.0 74.9 L564.0 73.7 L568.0 72.8 L572.0 72.2 L576.0 71.9 L580.0 71.9 L584.0 72.3 L588.0 73.0 L592.0 74.0 L596.0 75.4 L600.0 77.0 L604.0 78.8 L608.0 80.9 L612.0 83.2 L616.0 85.6 L620.0 88.1 L624.0 90.7 L628.0 93.3 L632.0 95.9 L636.0 98.5 L640.0 101.1 L644.0 103.5 L648.0 105.7 L652.0 107.8 L656.0 109.7 L660.0 111.4 L664.0 112.8 L668.0 113.9 L672.0 114.8 L676.0 115.3 L680.0 115.5 L684.0 115.4 L688.0 115.0 L692.0 114.2 L696.0 113.2 L700.0 111.9 L704.0 110.3" fill="none" pathLength="1" class="ln" stroke="#B4A5CF" stroke-width="1.4" stroke-linecap="round"></path><path d="M0.0 51.5 L4.0 50.9 L8.0 50.5 L12.0 50.2 L16.0 50.1 L20.0 50.2 L24.0 50.4 L28.0 50.8 L32.0 51.3 L36.0 52.0 L40.0 52.9 L44.0 53.8 L48.0 54.9 L52.0 56.2 L56.0 57.5 L60.0 59.0 L64.0 60.5 L68.0 62.1 L72.0 63.8 L76.0 65.6 L80.0 67.4 L84.0 69.2 L88.0 71.0 L92.0 72.9 L96.0 74.7 L100.0 76.5 L104.0 78.3 L108.0 80.1 L112.0 81.8 L116.0 83.5 L120.0 85.1 L124.0 86.7 L128.0 88.2 L132.0 89.6 L136.0 90.9 L140.0 92.2 L144.0 93.5 L148.0 94.6 L152.0 95.7 L156.0 96.8 L160.0 97.8 L164.0 98.7 L168.0 99.6 L172.0 100.5 L176.0 101.3 L180.0 102.0 L184.0 102.8 L188.0 103.5 L192.0 104.2 L196.0 104.8 L200.0 105.4 L204.0 106.0 L208.0 106.5 L212.0 107.0 L216.0 107.4 L220.0 107.7 L224.0 108.0 L228.0 108.3 L232.0 108.4 L236.0 108.5 L240.0 108.4 L244.0 108.3 L248.0 108.0 L252.0 107.6 L256.0 107.1 L260.0 106.4 L264.0 105.6 L268.0 104.7 L272.0 103.7 L276.0 102.4 L280.0 101.1 L284.0 99.6 L288.0 98.0 L292.0 96.3 L296.0 94.5 L300.0 92.7 L304.0 90.7 L308.0 88.7 L312.0 86.7 L316.0 84.6 L320.0 82.6 L324.0 80.6 L328.0 78.7 L332.0 76.9 L336.0 75.2 L340.0 73.6 L344.0 72.2 L348.0 71.0 L352.0 70.0 L356.0 69.2 L360.0 68.6 L364.0 68.3 L368.0 68.3 L372.0 68.5 L376.0 69.0 L380.0 69.7 L384.0 70.8 L388.0 72.1 L392.0 73.6 L396.0 75.4 L400.0 77.3 L404.0 79.5 L408.0 81.8 L412.0 84.3 L416.0 86.9 L420.0 89.5 L424.0 92.2 L428.0 94.9 L432.0 97.6 L436.0 100.2 L440.0 102.7 L444.0 105.0 L448.0 107.2 L452.0 109.2 L456.0 110.9 L460.0 112.4 L464.0 113.7 L468.0 114.6 L472.0 115.3 L476.0 115.6 L480.0 115.6 L484.0 115.3 L488.0 114.7 L492.0 113.8 L496.0 112.6 L500.0 111.1 L504.0 109.4 L508.0 107.5 L512.0 105.4 L516.0 103.1 L520.0 100.8 L524.0 98.3 L528.0 95.8 L532.0 93.4 L536.0 90.9 L540.0 88.6 L544.0 86.4 L548.0 84.3 L552.0 82.4 L556.0 80.8 L560.0 79.4 L564.0 78.2 L568.0 77.4 L572.0 76.9 L576.0 76.7 L580.0 76.8 L584.0 77.2 L588.0 78.0 L592.0 79.0 L596.0 80.4 L600.0 82.0 L604.0 83.8 L608.0 85.9 L612.0 88.2 L616.0 90.6 L620.0 93.1 L624.0 95.7 L628.0 98.3 L632.0 100.9 L636.0 103.5 L640.0 106.1 L644.0 108.5 L648.0 110.7 L652.0 112.8 L656.0 114.7 L660.0 116.4 L664.0 117.8 L668.0 118.9 L672.0 119.8 L676.0 120.3 L680.0 120.5 L684.0 120.4 L688.0 120.0 L692.0 119.2 L696.0 118.2 L700.0 116.9 L704.0 115.3" fill="none" pathLength="1" class="ln" stroke="#E7C477" stroke-width="1.4" stroke-linecap="round"></path></svg></div>
+<div style="position: absolute; left: 45px; top: 356px; width: 704px; display: flex; flex-direction: column; align-items: center; text-align: center">
+<div data-a style="display: flex; align-items: center; gap: 9px; font-size: 17px; letter-spacing: 0.14em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #92AA91"></span><span>EMPATHY NOTE 02</span></div>
+<p data-a style="margin: 18px 0 0; font-size: 19px; letter-spacing: 0.04em; color: #A18B75">우리가 발견한 두 번째 공감</p>
+<h1 data-a style="margin: 8px 0 0; font-size: 38px; line-height: 1.35; font-weight: 700; color: #51463E">비언어적 소통과 관찰</h1>
+<div style="width: 36px; height: 1.5px; margin: 22px 0 28px; background-color: #92AA91"></div>
+<div style="display: flex; flex-direction: column; gap: 18px; font-size: 25.0px; line-height: 1.78; color: #51463E">
+<p data-a>공감은 말로만 하는 것이 아닙니다.</p>
+<p data-a>시선, 표정, 몸짓에도<br>많은 정보가 담겨 있습니다.</p>
+<p data-a>우리는 상대의 움직임을 보고<br>내 속도를 조절하는 법을 배웠습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 72px; width: 650px; bottom: 104px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center">
+<div style="width: 100%; height: 1px; background-color: #92AA91; opacity: 0.7"></div>
+<p data-a style="margin: 0; padding: 6px 0; font-size: 30.0px; line-height: 1.5; font-weight: 700; color: #51463E">소통은 상대를 내 박자에 맞추는 것이 아니라,<br>서로의 박자를 맞춰 가는 것입니다.</p>
+<div style="width: 100%; height: 1px; background-color: #92AA91; opacity: 0.7"></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">10</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p11" aria-label="11쪽" style="--acc:#B4A5CF">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="image" aria-label="삽화 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: none; overflow: hidden">
+<img loading="lazy" src="img/p11.jpg" alt="악보를 보며 차임벨을 연주하는 여섯 명" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+
+<div style="position: absolute; left: 45px; top: 475px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #B4A5CF; flex: none"></span><span>CHAPTER 03. 서로 다른 음으로 하나의 음악을</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">우리의 첫 번째 합주</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>다음 활동은 차임벨로<br>‘허수아비’를 연주하는 것이었습니다.</p>
+<p data-a>각자 맡은 음을 자기 차례에 정확히 내야<br>한 곡이 완성됩니다.</p>
+<p data-a>악보만 보고 있어서는 부족했습니다.</p>
+<p data-a style="font-size: 26px; font-weight: 700; line-height: 1.62">앞사람의 소리가 언제 시작하고 끝나는지도<br>들어야 했습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">11</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p12" aria-label="12쪽" style="--acc:#B4A5CF">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+
+<div style="position: absolute; left: 45px; top: 260px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #B4A5CF; flex: none"></span><span>CHAPTER 03. 서로 다른 음으로 하나의 음악을</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 42px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">서로 다른 음, 하나의 선율</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 30.0px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>먼저 치는 사람도 있었고,<br>자기 차례를 기다리는 사람도 있었습니다.</p>
+<p data-a>서로의 소리를 들으며 박자를 조금씩 맞췄습니다.</p>
+<p data-a>모두가 같은 음을 칠 필요는 없었습니다.<br>각자 다른 음을 알맞은 순간에 내면<br>한 곡이 되었습니다.</p>
+<p data-a style="font-size: 32.0px; font-weight: 700; line-height: 1.62">이 활동에서 우리의 차이는 방해가 아니라<br>꼭 필요한 조건이었습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">12</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p13" aria-label="13쪽" style="--acc:#B4A5CF">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="video" aria-label="영상 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: 1px solid #E4D9C8; overflow: hidden">
+<div data-placeholder="video" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true"><circle cx="22" cy="22" r="20.5" stroke="#B9A893" stroke-width="1.3"></circle><path d="M18 14.5l12 7.5-12 7.5z" fill="#B9A893"></path></svg></div>
+</div>
+<div style="position: absolute; left: 45px; top: 452px; display: flex; align-items: center; gap: 7px; font-size: 15px; letter-spacing: 0.02em; color: #A18B75"><svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true"><path d="M0 0l9 5-9 5z" fill="#B4A5CF"></path></svg><span>영상 · 우리의 해금 연주</span></div>
+<div style="position: absolute; left: 45px; top: 497px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #B4A5CF; flex: none"></span><span>CHAPTER 03. 서로 다른 음으로 하나의 음악을</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">음악으로 이어진 우리</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>차임벨 외에도 해금 연주 같은<br>음악 활동을 함께 했습니다.</p>
+<p data-a style="font-size: 26px; font-weight: 700; line-height: 1.62">다른 사람의 소리를 듣고, 내 역할을 하고,<br>서로 맞춰 보는 연습이었습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">13</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p14" aria-label="14쪽" style="--acc:#B4A5CF">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div style="position: absolute; left: 45px; top: 190px; width: 704px; display: flex; justify-content: center"><svg data-a data-deco width="704" height="130" viewBox="0 0 704 130" aria-hidden="true"><line x1="40" x2="664" y1="40" y2="40" stroke="#A18B75" stroke-opacity="0.28" stroke-width="1"></line><line x1="40" x2="664" y1="54" y2="54" stroke="#A18B75" stroke-opacity="0.28" stroke-width="1"></line><line x1="40" x2="664" y1="68" y2="68" stroke="#A18B75" stroke-opacity="0.28" stroke-width="1"></line><line x1="40" x2="664" y1="82" y2="82" stroke="#A18B75" stroke-opacity="0.28" stroke-width="1"></line><line x1="40" x2="664" y1="96" y2="96" stroke="#A18B75" stroke-opacity="0.28" stroke-width="1"></line><ellipse cx="110" cy="82" rx="8.5" ry="6" transform="rotate(-20 110 82)" fill="#91AEC5"></ellipse><line x1="117.6" x2="117.6" y1="80" y2="42" stroke="#91AEC5" stroke-width="1.3"></line><ellipse cx="205" cy="61" rx="8.5" ry="6" transform="rotate(-20 205 61)" fill="#92AA91"></ellipse><line x1="212.6" x2="212.6" y1="59" y2="21" stroke="#92AA91" stroke-width="1.3"></line><ellipse cx="300" cy="75" rx="8.5" ry="6" transform="rotate(-20 300 75)" fill="#C5A17C"></ellipse><line x1="307.6" x2="307.6" y1="73" y2="35" stroke="#C5A17C" stroke-width="1.3"></line><ellipse cx="395" cy="47" rx="8.5" ry="6" transform="rotate(-20 395 47)" fill="#DCA4A8"></ellipse><line x1="402.6" x2="402.6" y1="45" y2="7" stroke="#DCA4A8" stroke-width="1.3"></line><ellipse cx="490" cy="68" rx="8.5" ry="6" transform="rotate(-20 490 68)" fill="#B4A5CF"></ellipse><line x1="497.6" x2="497.6" y1="66" y2="28" stroke="#B4A5CF" stroke-width="1.6"></line><ellipse cx="585" cy="54" rx="8.5" ry="6" transform="rotate(-20 585 54)" fill="#E7C477"></ellipse><line x1="592.6" x2="592.6" y1="52" y2="14" stroke="#E7C477" stroke-width="1.3"></line></svg></div>
+<div style="position: absolute; left: 45px; top: 356px; width: 704px; display: flex; flex-direction: column; align-items: center; text-align: center">
+<div data-a style="display: flex; align-items: center; gap: 9px; font-size: 17px; letter-spacing: 0.14em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #B4A5CF"></span><span>EMPATHY NOTE 03</span></div>
+<p data-a style="margin: 18px 0 0; font-size: 19px; letter-spacing: 0.04em; color: #A18B75">우리가 발견한 세 번째 공감</p>
+<h1 data-a style="margin: 8px 0 0; font-size: 38px; line-height: 1.35; font-weight: 700; color: #51463E">적극적 경청과 기다림</h1>
+<div style="width: 36px; height: 1.5px; margin: 22px 0 28px; background-color: #B4A5CF"></div>
+<div style="display: flex; flex-direction: column; gap: 18px; font-size: 25.0px; line-height: 1.78; color: #51463E">
+<p data-a>공감은 내 목소리만큼<br>상대의 목소리도 중요하게 여기는 것입니다.</p>
+<p data-a>내가 말할 차례를 기다리는 데 그치지 않고,<br>상대의 이야기를 끝까지 듣는 태도입니다.</p>
+<p data-a>때로는 말하기보다 기다리는 쪽이<br>더 나은 소통이라는 것을 배웠습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 72px; width: 650px; bottom: 104px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center">
+<div style="width: 100%; height: 1px; background-color: #B4A5CF; opacity: 0.7"></div>
+<p data-a style="margin: 0; padding: 6px 0; font-size: 30.0px; line-height: 1.5; font-weight: 700; color: #51463E">모두가 같은 음을 내지 않아도<br>하나의 곡을 만들 수 있습니다.</p>
+<div style="width: 100%; height: 1px; background-color: #B4A5CF; opacity: 0.7"></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">14</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p15" aria-label="15쪽" style="--acc:#91AEC5">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+
+<div style="position: absolute; left: 45px; top: 316px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #91AEC5; flex: none"></span><span>CHAPTER 04. 이번에는 악보도, 대본도 없었다</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 42px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">정해지지 않은 이야기</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 30.0px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>연극 수업의 과제는 즉흥극으로<br>상대를 의자에서 일어나게 만드는 것이었습니다.</p>
+<p data-a>주어진 것은 상황과 역할뿐이었고,<br>상대가 무슨 말을 할지는 알 수 없었습니다.</p>
+<p data-a style="font-size: 32.0px; font-weight: 700; line-height: 1.62">음악 수업은 악보가 있었지만,<br>이번에는 대본도 없었습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">15</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p16" aria-label="16쪽" style="--acc:#91AEC5">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="image" aria-label="삽화 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: none; overflow: hidden">
+<img loading="lazy" src="img/p16.jpg" alt="무대 위 즉흥 연극과 나레이션, 촬영을 맡은 팀원들" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+
+<div style="position: absolute; left: 45px; top: 475px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #91AEC5; flex: none"></span><span>CHAPTER 04. 이번에는 악보도, 대본도 없었다</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">우리를 믿고, 이야기를 이어 가다</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>우리 조의 상황은 폭탄이 설치된 자동차 안이었습니다.</p>
+<p data-a>배우들은 상대의 반응에 맞춰 대사를 이어 갔고,<br>나레이션을 맡은 팀원들은 흐름을 살폈으며,<br>촬영을 맡은 팀원은 장면을 기록했습니다.</p>
+<p data-a style="font-size: 26px; font-weight: 700; line-height: 1.62">정해진 답은 없었지만,<br>그동안 함께 해 온 활동 덕분에<br>서로의 반응을 어느 정도 예상할 수 있었습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">16</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p17" aria-label="17쪽" style="--acc:#91AEC5">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="video" aria-label="영상 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: 1px solid #E4D9C8; overflow: hidden">
+<div data-placeholder="video" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true"><circle cx="22" cy="22" r="20.5" stroke="#B9A893" stroke-width="1.3"></circle><path d="M18 14.5l12 7.5-12 7.5z" fill="#B9A893"></path></svg></div>
+</div>
+<div style="position: absolute; left: 45px; top: 452px; display: flex; align-items: center; gap: 7px; font-size: 15px; letter-spacing: 0.02em; color: #A18B75"><svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true"><path d="M0 0l9 5-9 5z" fill="#91AEC5"></path></svg><span>영상 · 대본 없는 우리의 이야기</span></div>
+<div style="position: absolute; left: 45px; top: 497px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #91AEC5; flex: none"></span><span>CHAPTER 04. 이번에는 악보도, 대본도 없었다</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">악보 없이도 우리는</h1>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 24px; line-height: 1.66; text-align: left; color: #51463E">
+<p data-a>대본은 없었지만 이야기는 끊기지 않았습니다.</p>
+<p data-a>퍼스널컬러 활동에서 서로를 관찰했던 것,<br>막대 게임에서 타이밍을 맞췄던 것,<br>음악 수업에서 서로의 소리를 들었던 것이<br>도움이 되었습니다.</p>
+<p data-a style="font-size: 27px; font-weight: 700; line-height: 1.6; margin-top: 4px">악보가 없어도<br>서로의 박자를 맞출 수 있게 되었습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">17</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p17v" aria-label="17-1쪽" style="--acc:#91AEC5">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all">
+<div data-a style="position: absolute; left: 45px; top: 52px; width: 704px; display: flex; align-items: center; gap: 9px; font-size: 17px; letter-spacing: 0.06em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #91AEC5"></span>CHAPTER 04. 이번에는 악보도, 대본도 없었다</div>
+<h1 data-a style="position: absolute; left: 45px; top: 88px; width: 704px; margin: 0; font-size: 36px; line-height: 1.35; font-weight: 700; color: #51463E">우리의 마지막 연극 수업</h1>
+<div data-a data-frame="video-wide" style="position: absolute; left: 45px; top: 170px; width: 704px; height: 396px; background-color: #1f1a16; overflow: hidden"><video src="video/p17b.mp4" poster="video/p17b-poster.jpg" playsinline preload="metadata" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000"></video></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">17-1</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p18" aria-label="18쪽" style="--acc:#91AEC5">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div style="position: absolute; left: 45px; top: 160px; width: 704px; display: flex; justify-content: center"><svg data-a data-deco width="704" height="170" viewBox="0 0 704 170" aria-hidden="true"><path d="M0.0 85.0 L4.0 87.2 L8.0 89.4 L12.0 91.6 L16.0 93.6 L20.0 95.5 L24.0 97.1 L28.0 98.5 L32.0 99.7 L36.0 100.6 L40.0 101.3 L44.0 101.7 L48.0 101.8 L52.0 101.8 L56.0 101.6 L60.0 101.2 L64.0 100.7 L68.0 100.2 L72.0 99.7 L76.0 99.1 L80.0 98.7 L84.0 98.3 L88.0 98.1 L92.0 97.9 L96.0 97.9 L100.0 98.1 L104.0 98.4 L108.0 98.7 L112.0 99.2 L116.0 99.7 L120.0 100.2 L124.0 100.6 L128.0 101.0 L132.0 101.3 L136.0 101.4 L140.0 101.3 L144.0 100.9 L148.0 100.3 L152.0 99.3 L156.0 98.1 L160.0 96.6 L164.0 94.8 L168.0 92.7 L172.0 90.4 L176.0 87.9 L180.0 85.2 L184.0 82.5 L188.0 79.6 L192.0 76.8 L196.0 74.0 L200.0 71.4 L204.0 68.9 L208.0 66.6 L212.0 64.6 L216.0 62.9 L220.0 61.5 L224.0 60.4 L228.0 59.6 L232.0 59.1 L236.0 59.0 L240.0 59.1 L244.0 59.4 L248.0 60.0 L252.0 60.7 L256.0 61.6 L260.0 62.5 L264.0 63.5 L268.0 64.4 L272.0 65.3 L276.0 66.2 L280.0 66.9 L284.0 67.5 L288.0 68.1 L292.0 68.5 L296.0 68.8 L300.0 69.1 L304.0 69.3 L308.0 69.5 L312.0 69.7 L316.0 70.0 L320.0 70.3 L324.0 70.9 L328.0 71.6 L332.0 72.5 L336.0 73.6 L340.0 75.0 L344.0 76.7 L348.0 78.5 L352.0 80.7 L356.0 83.0 L360.0 85.6 L364.0 88.3 L368.0 91.1 L372.0 93.9 L376.0 96.8 L380.0 99.6 L384.0 102.3 L388.0 104.8 L392.0 107.1 L396.0 109.2 L400.0 110.9 L404.0 112.3 L408.0 113.4 L412.0 114.1 L416.0 114.4 L420.0 114.4 L424.0 114.0 L428.0 113.4 L432.0 112.5 L436.0 111.3 L440.0 110.0 L444.0 108.5 L448.0 107.0 L452.0 105.4 L456.0 103.9 L460.0 102.4 L464.0 101.0 L468.0 99.7 L472.0 98.5 L476.0 97.5 L480.0 96.6 L484.0 95.9 L488.0 95.3 L492.0 94.8 L496.0 94.3 L500.0 93.9 L504.0 93.5 L508.0 93.0 L512.0 92.5 L516.0 91.8 L520.0 91.1 L524.0 90.1 L528.0 88.9 L532.0 87.6 L536.0 86.0 L540.0 84.3 L544.0 82.4 L548.0 80.3 L552.0 78.2 L556.0 75.9 L560.0 73.6 L564.0 71.4 L568.0 69.2 L572.0 67.2 L576.0 65.3 L580.0 63.6 L584.0 62.3 L588.0 61.2 L592.0 60.4 L596.0 60.0 L600.0 59.9 L604.0 60.2 L608.0 60.8 L612.0 61.7 L616.0 62.8 L620.0 64.2 L624.0 65.8 L628.0 67.6 L632.0 69.4 L636.0 71.2 L640.0 73.1 L644.0 74.8 L648.0 76.5 L652.0 78.0 L656.0 79.4 L660.0 80.5 L664.0 81.4 L668.0 82.1 L672.0 82.7 L676.0 83.0 L680.0 83.2 L684.0 83.2 L688.0 83.2 L692.0 83.1 L696.0 83.0 L700.0 82.9 L704.0 82.9" fill="none" pathLength="1" class="ln" stroke="#91AEC5" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.9"></path><path d="M0.0 105.8 L4.0 107.2 L8.0 108.3 L12.0 109.1 L16.0 109.5 L20.0 109.7 L24.0 109.5 L28.0 109.0 L32.0 108.3 L36.0 107.4 L40.0 106.2 L44.0 104.9 L48.0 103.6 L52.0 102.1 L56.0 100.6 L60.0 99.2 L64.0 97.8 L68.0 96.6 L72.0 95.4 L76.0 94.4 L80.0 93.5 L84.0 92.7 L88.0 92.0 L92.0 91.4 L96.0 90.9 L100.0 90.4 L104.0 90.0 L108.0 89.4 L112.0 88.8 L116.0 88.1 L120.0 87.3 L124.0 86.2 L128.0 84.9 L132.0 83.5 L136.0 81.8 L140.0 79.9 L144.0 77.7 L148.0 75.4 L152.0 73.0 L156.0 70.4 L160.0 67.8 L164.0 65.1 L168.0 62.5 L172.0 60.0 L176.0 57.6 L180.0 55.5 L184.0 53.6 L188.0 52.0 L192.0 50.7 L196.0 49.8 L200.0 49.4 L204.0 49.2 L208.0 49.5 L212.0 50.2 L216.0 51.2 L220.0 52.6 L224.0 54.2 L228.0 56.1 L232.0 58.2 L236.0 60.5 L240.0 62.8 L244.0 65.2 L248.0 67.5 L252.0 69.8 L256.0 72.1 L260.0 74.2 L264.0 76.2 L268.0 78.0 L272.0 79.7 L276.0 81.2 L280.0 82.6 L284.0 83.9 L288.0 85.1 L292.0 86.3 L296.0 87.4 L300.0 88.6 L304.0 89.8 L308.0 91.1 L312.0 92.5 L316.0 94.0 L320.0 95.7 L324.0 97.5 L328.0 99.4 L332.0 101.5 L336.0 103.7 L340.0 106.0 L344.0 108.3 L348.0 110.6 L352.0 112.9 L356.0 115.1 L360.0 117.1 L364.0 119.0 L368.0 120.6 L372.0 121.8 L376.0 122.8 L380.0 123.3 L384.0 123.5 L388.0 123.3 L392.0 122.7 L396.0 121.6 L400.0 120.2 L404.0 118.4 L408.0 116.3 L412.0 113.9 L416.0 111.3 L420.0 108.5 L424.0 105.6 L428.0 102.7 L432.0 99.7 L436.0 96.8 L440.0 94.0 L444.0 91.3 L448.0 88.8 L452.0 86.6 L456.0 84.5 L460.0 82.6 L464.0 81.0 L468.0 79.5 L472.0 78.3 L476.0 77.2 L480.0 76.3 L484.0 75.4 L488.0 74.6 L492.0 73.8 L496.0 73.0 L500.0 72.2 L504.0 71.2 L508.0 70.2 L512.0 69.1 L516.0 67.9 L520.0 66.6 L524.0 65.2 L528.0 63.7 L532.0 62.2 L536.0 60.7 L540.0 59.3 L544.0 57.9 L548.0 56.7 L552.0 55.6 L556.0 54.8 L560.0 54.2 L564.0 53.9 L568.0 54.0 L572.0 54.4 L576.0 55.1 L580.0 56.2 L584.0 57.6 L588.0 59.4 L592.0 61.4 L596.0 63.7 L600.0 66.2 L604.0 68.9 L608.0 71.7 L612.0 74.5 L616.0 77.3 L620.0 80.0 L624.0 82.6 L628.0 85.1 L632.0 87.3 L636.0 89.3 L640.0 91.0 L644.0 92.5 L648.0 93.6 L652.0 94.5 L656.0 95.2 L660.0 95.6 L664.0 95.8 L668.0 95.9 L672.0 95.8 L676.0 95.6 L680.0 95.5 L684.0 95.3 L688.0 95.1 L692.0 95.1 L696.0 95.1 L700.0 95.3 L704.0 95.6" fill="none" pathLength="1" class="ln" stroke="#92AA91" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.9"></path><path d="M0.0 109.5 L4.0 108.3 L8.0 106.8 L12.0 105.1 L16.0 103.0 L20.0 100.8 L24.0 98.5 L28.0 96.0 L32.0 93.5 L36.0 91.0 L40.0 88.6 L44.0 86.2 L48.0 84.0 L52.0 81.9 L56.0 80.1 L60.0 78.4 L64.0 76.9 L68.0 75.5 L72.0 74.4 L76.0 73.4 L80.0 72.5 L84.0 71.7 L88.0 70.9 L92.0 70.2 L96.0 69.4 L100.0 68.6 L104.0 67.7 L108.0 66.7 L112.0 65.6 L116.0 64.3 L120.0 63.0 L124.0 61.5 L128.0 59.9 L132.0 58.3 L136.0 56.7 L140.0 55.1 L144.0 53.6 L148.0 52.1 L152.0 50.9 L156.0 49.9 L160.0 49.1 L164.0 48.7 L168.0 48.6 L172.0 48.8 L176.0 49.5 L180.0 50.6 L184.0 52.1 L188.0 54.0 L192.0 56.2 L196.0 58.9 L200.0 61.8 L204.0 65.0 L208.0 68.3 L212.0 71.9 L216.0 75.5 L220.0 79.1 L224.0 82.8 L228.0 86.3 L232.0 89.7 L236.0 92.9 L240.0 95.9 L244.0 98.6 L248.0 101.1 L252.0 103.4 L256.0 105.3 L260.0 107.1 L264.0 108.5 L268.0 109.8 L272.0 110.9 L276.0 111.8 L280.0 112.7 L284.0 113.4 L288.0 114.1 L292.0 114.8 L296.0 115.5 L300.0 116.2 L304.0 117.0 L308.0 117.8 L312.0 118.6 L316.0 119.5 L320.0 120.3 L324.0 121.1 L328.0 121.9 L332.0 122.5 L336.0 123.0 L340.0 123.3 L344.0 123.4 L348.0 123.2 L352.0 122.6 L356.0 121.8 L360.0 120.5 L364.0 118.9 L368.0 116.9 L372.0 114.6 L376.0 111.8 L380.0 108.8 L384.0 105.4 L388.0 101.8 L392.0 98.0 L396.0 94.1 L400.0 90.1 L404.0 86.1 L408.0 82.1 L412.0 78.2 L416.0 74.5 L420.0 71.0 L424.0 67.8 L428.0 64.9 L432.0 62.3 L436.0 60.0 L440.0 58.1 L444.0 56.5 L448.0 55.3 L452.0 54.4 L456.0 53.7 L460.0 53.3 L464.0 53.2 L468.0 53.1 L472.0 53.3 L476.0 53.5 L480.0 53.7 L484.0 53.9 L488.0 54.2 L492.0 54.4 L496.0 54.6 L500.0 54.7 L504.0 54.8 L508.0 54.8 L512.0 54.9 L516.0 55.0 L520.0 55.1 L524.0 55.3 L528.0 55.6 L532.0 56.1 L536.0 56.8 L540.0 57.8 L544.0 59.0 L548.0 60.4 L552.0 62.2 L556.0 64.2 L560.0 66.5 L564.0 69.1 L568.0 72.0 L572.0 75.0 L576.0 78.2 L580.0 81.6 L584.0 85.0 L588.0 88.4 L592.0 91.7 L596.0 94.9 L600.0 98.0 L604.0 100.8 L608.0 103.4 L612.0 105.7 L616.0 107.6 L620.0 109.2 L624.0 110.4 L628.0 111.2 L632.0 111.7 L636.0 111.8 L640.0 111.6 L644.0 111.2 L648.0 110.5 L652.0 109.7 L656.0 108.7 L660.0 107.6 L664.0 106.5 L668.0 105.4 L672.0 104.3 L676.0 103.4 L680.0 102.5 L684.0 101.8 L688.0 101.2 L692.0 100.7 L696.0 100.3 L700.0 100.1 L704.0 99.9" fill="none" pathLength="1" class="ln" stroke="#C5A17C" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.9"></path><path d="M0.0 85.8 L4.0 83.6 L8.0 81.4 L12.0 79.1 L16.0 77.0 L20.0 75.1 L24.0 73.3 L28.0 71.7 L32.0 70.3 L36.0 69.3 L40.0 68.4 L44.0 67.9 L48.0 67.6 L52.0 67.5 L56.0 67.7 L60.0 68.0 L64.0 68.4 L68.0 69.0 L72.0 69.5 L76.0 70.1 L80.0 70.7 L84.0 71.2 L88.0 71.6 L92.0 71.9 L96.0 72.1 L100.0 72.1 L104.0 72.0 L108.0 71.8 L112.0 71.4 L116.0 71.0 L120.0 70.6 L124.0 70.2 L128.0 69.8 L132.0 69.5 L136.0 69.4 L140.0 69.4 L144.0 69.7 L148.0 70.2 L152.0 70.9 L156.0 72.0 L160.0 73.3 L164.0 75.0 L168.0 76.9 L172.0 79.0 L176.0 81.4 L180.0 84.0 L184.0 86.7 L188.0 89.5 L192.0 92.4 L196.0 95.2 L200.0 97.9 L204.0 100.5 L208.0 102.9 L212.0 105.0 L216.0 106.9 L220.0 108.5 L224.0 109.8 L228.0 110.7 L232.0 111.3 L236.0 111.6 L240.0 111.6 L244.0 111.3 L248.0 110.8 L252.0 110.1 L256.0 109.3 L260.0 108.3 L264.0 107.3 L268.0 106.2 L272.0 105.2 L276.0 104.2 L280.0 103.3 L284.0 102.5 L288.0 101.8 L292.0 101.2 L296.0 100.7 L300.0 100.3 L304.0 100.0 L308.0 99.8 L312.0 99.5 L316.0 99.2 L320.0 98.8 L324.0 98.4 L328.0 97.7 L332.0 96.9 L336.0 95.9 L340.0 94.7 L344.0 93.2 L348.0 91.5 L352.0 89.5 L356.0 87.3 L360.0 84.9 L364.0 82.4 L368.0 79.7 L372.0 76.9 L376.0 74.1 L380.0 71.3 L384.0 68.5 L388.0 65.9 L392.0 63.5 L396.0 61.4 L400.0 59.5 L404.0 57.9 L408.0 56.7 L412.0 55.8 L416.0 55.3 L420.0 55.2 L424.0 55.4 L428.0 55.9 L432.0 56.8 L436.0 57.9 L440.0 59.2 L444.0 60.6 L448.0 62.2 L452.0 63.8 L456.0 65.5 L460.0 67.1 L464.0 68.7 L468.0 70.1 L472.0 71.5 L476.0 72.6 L480.0 73.7 L484.0 74.6 L488.0 75.3 L492.0 75.9 L496.0 76.5 L500.0 76.9 L504.0 77.4 L508.0 77.8 L512.0 78.3 L516.0 78.9 L520.0 79.5 L524.0 80.4 L528.0 81.4 L532.0 82.6 L536.0 83.9 L540.0 85.5 L544.0 87.3 L548.0 89.2 L552.0 91.2 L556.0 93.4 L560.0 95.6 L564.0 97.8 L568.0 99.9 L572.0 102.0 L576.0 103.9 L580.0 105.7 L584.0 107.2 L588.0 108.4 L592.0 109.3 L596.0 109.9 L600.0 110.2 L604.0 110.1 L608.0 109.6 L612.0 108.9 L616.0 107.8 L620.0 106.5 L624.0 105.0 L628.0 103.3 L632.0 101.5 L636.0 99.6 L640.0 97.7 L644.0 95.8 L648.0 94.0 L652.0 92.4 L656.0 90.9 L660.0 89.6 L664.0 88.5 L668.0 87.6 L672.0 86.9 L676.0 86.4 L680.0 86.1 L684.0 86.0 L688.0 86.0 L692.0 86.1 L696.0 86.2 L700.0 86.3 L704.0 86.4" fill="none" pathLength="1" class="ln" stroke="#DCA4A8" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.9"></path><path d="M0.0 64.7 L4.0 63.2 L8.0 61.9 L12.0 61.0 L16.0 60.3 L20.0 60.0 L24.0 60.0 L28.0 60.4 L32.0 61.0 L36.0 61.8 L40.0 62.9 L44.0 64.2 L48.0 65.6 L52.0 67.1 L56.0 68.7 L60.0 70.2 L64.0 71.7 L68.0 73.1 L72.0 74.4 L76.0 75.7 L80.0 76.7 L84.0 77.7 L88.0 78.5 L92.0 79.2 L96.0 79.8 L100.0 80.3 L104.0 80.9 L108.0 81.4 L112.0 82.0 L116.0 82.6 L120.0 83.4 L124.0 84.4 L128.0 85.5 L132.0 86.8 L136.0 88.3 L140.0 90.1 L144.0 92.0 L148.0 94.2 L152.0 96.5 L156.0 99.0 L160.0 101.5 L164.0 104.1 L168.0 106.7 L172.0 109.2 L176.0 111.6 L180.0 113.8 L184.0 115.8 L188.0 117.5 L192.0 118.9 L196.0 119.9 L200.0 120.6 L204.0 120.9 L208.0 120.7 L212.0 120.2 L216.0 119.3 L220.0 118.1 L224.0 116.5 L228.0 114.7 L232.0 112.6 L236.0 110.4 L240.0 108.0 L244.0 105.6 L248.0 103.1 L252.0 100.7 L256.0 98.3 L260.0 96.0 L264.0 93.8 L268.0 91.8 L272.0 90.0 L276.0 88.3 L280.0 86.8 L284.0 85.4 L288.0 84.1 L292.0 82.9 L296.0 81.7 L300.0 80.6 L304.0 79.4 L308.0 78.2 L312.0 76.9 L316.0 75.6 L320.0 74.0 L324.0 72.4 L328.0 70.6 L332.0 68.7 L336.0 66.7 L340.0 64.5 L344.0 62.3 L348.0 60.1 L352.0 57.9 L356.0 55.7 L360.0 53.7 L364.0 51.8 L368.0 50.2 L372.0 48.8 L376.0 47.8 L380.0 47.1 L384.0 46.7 L388.0 46.8 L392.0 47.3 L396.0 48.1 L400.0 49.4 L404.0 51.0 L408.0 53.0 L412.0 55.3 L416.0 57.9 L420.0 60.6 L424.0 63.5 L428.0 66.5 L432.0 69.6 L436.0 72.6 L440.0 75.5 L444.0 78.3 L448.0 81.0 L452.0 83.4 L456.0 85.7 L460.0 87.7 L464.0 89.5 L468.0 91.0 L472.0 92.4 L476.0 93.6 L480.0 94.6 L484.0 95.5 L488.0 96.2 L492.0 97.0 L496.0 97.7 L500.0 98.4 L504.0 99.2 L508.0 100.1 L512.0 101.0 L516.0 102.1 L520.0 103.2 L524.0 104.5 L528.0 105.8 L532.0 107.1 L536.0 108.5 L540.0 109.9 L544.0 111.2 L548.0 112.5 L552.0 113.6 L556.0 114.5 L560.0 115.1 L564.0 115.5 L568.0 115.6 L572.0 115.4 L576.0 114.8 L580.0 113.9 L584.0 112.6 L588.0 111.0 L592.0 109.1 L596.0 106.9 L600.0 104.5 L604.0 101.9 L608.0 99.2 L612.0 96.4 L616.0 93.5 L620.0 90.7 L624.0 88.0 L628.0 85.5 L632.0 83.1 L636.0 80.9 L640.0 79.0 L644.0 77.4 L648.0 76.1 L652.0 75.0 L656.0 74.2 L660.0 73.7 L664.0 73.4 L668.0 73.3 L672.0 73.4 L676.0 73.5 L680.0 73.8 L684.0 74.0 L688.0 74.3 L692.0 74.4 L696.0 74.5 L700.0 74.5 L704.0 74.4" fill="none" pathLength="1" class="ln" stroke="#B4A5CF" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.9"></path><path d="M0.0 60.2 L4.0 61.2 L8.0 62.6 L12.0 64.2 L16.0 66.2 L20.0 68.3 L24.0 70.7 L28.0 73.2 L32.0 75.7 L36.0 78.3 L40.0 80.8 L44.0 83.3 L48.0 85.7 L52.0 87.9 L56.0 90.0 L60.0 91.8 L64.0 93.5 L68.0 94.9 L72.0 96.2 L76.0 97.3 L80.0 98.3 L84.0 99.2 L88.0 99.9 L92.0 100.6 L96.0 101.4 L100.0 102.1 L104.0 102.9 L108.0 103.7 L112.0 104.7 L116.0 105.8 L120.0 107.0 L124.0 108.3 L128.0 109.7 L132.0 111.1 L136.0 112.6 L140.0 114.2 L144.0 115.6 L148.0 117.0 L152.0 118.3 L156.0 119.3 L160.0 120.2 L164.0 120.7 L168.0 120.9 L172.0 120.8 L176.0 120.3 L180.0 119.4 L184.0 118.0 L188.0 116.3 L192.0 114.2 L196.0 111.7 L200.0 108.9 L204.0 105.8 L208.0 102.5 L212.0 99.0 L216.0 95.3 L220.0 91.7 L224.0 88.0 L228.0 84.3 L232.0 80.8 L236.0 77.4 L240.0 74.3 L244.0 71.4 L248.0 68.7 L252.0 66.3 L256.0 64.2 L260.0 62.3 L264.0 60.7 L268.0 59.4 L272.0 58.3 L276.0 57.3 L280.0 56.5 L284.0 55.8 L288.0 55.2 L292.0 54.6 L296.0 54.1 L300.0 53.5 L304.0 52.9 L308.0 52.3 L312.0 51.6 L316.0 50.9 L320.0 50.2 L324.0 49.5 L328.0 48.9 L332.0 48.3 L336.0 47.8 L340.0 47.5 L344.0 47.4 L348.0 47.6 L352.0 48.0 L356.0 48.8 L360.0 49.9 L364.0 51.3 L368.0 53.1 L372.0 55.3 L376.0 57.9 L380.0 60.8 L384.0 64.0 L388.0 67.5 L392.0 71.2 L396.0 75.1 L400.0 79.1 L404.0 83.1 L408.0 87.1 L412.0 91.1 L416.0 94.9 L420.0 98.5 L424.0 101.9 L428.0 105.0 L432.0 107.7 L436.0 110.1 L440.0 112.2 L444.0 113.9 L448.0 115.3 L452.0 116.3 L456.0 117.0 L460.0 117.5 L464.0 117.7 L468.0 117.7 L472.0 117.5 L476.0 117.3 L480.0 116.9 L484.0 116.5 L488.0 116.1 L492.0 115.7 L496.0 115.4 L500.0 115.1 L504.0 114.9 L508.0 114.7 L512.0 114.5 L516.0 114.3 L520.0 114.1 L524.0 113.9 L528.0 113.5 L532.0 113.0 L536.0 112.4 L540.0 111.6 L544.0 110.5 L548.0 109.2 L552.0 107.6 L556.0 105.7 L560.0 103.5 L564.0 101.1 L568.0 98.4 L572.0 95.5 L576.0 92.4 L580.0 89.2 L584.0 85.9 L588.0 82.5 L592.0 79.1 L596.0 75.9 L600.0 72.7 L604.0 69.8 L608.0 67.1 L612.0 64.7 L616.0 62.6 L620.0 60.9 L624.0 59.5 L628.0 58.5 L632.0 57.9 L636.0 57.6 L640.0 57.7 L644.0 58.0 L648.0 58.7 L652.0 59.5 L656.0 60.5 L660.0 61.6 L664.0 62.8 L668.0 64.0 L672.0 65.2 L676.0 66.3 L680.0 67.3 L684.0 68.2 L688.0 69.0 L692.0 69.6 L696.0 70.1 L700.0 70.5 L704.0 70.8" fill="none" pathLength="1" class="ln" stroke="#E7C477" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.9"></path></svg></div>
+<div style="position: absolute; left: 45px; top: 356px; width: 704px; display: flex; flex-direction: column; align-items: center; text-align: center">
+<div data-a style="display: flex; align-items: center; gap: 9px; font-size: 17px; letter-spacing: 0.14em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #91AEC5"></span><span>EMPATHY NOTE 04</span></div>
+<p data-a style="margin: 18px 0 0; font-size: 19px; letter-spacing: 0.04em; color: #A18B75">우리가 발견한 네 번째 공감</p>
+<h1 data-a style="margin: 8px 0 0; font-size: 38px; line-height: 1.35; font-weight: 700; color: #51463E">관점 수용과 공감적 반응</h1>
+<div style="width: 36px; height: 1.5px; margin: 22px 0 28px; background-color: #91AEC5"></div>
+<div style="display: flex; flex-direction: column; gap: 18px; font-size: 25.0px; line-height: 1.78; color: #51463E">
+<p data-a>공감은 정해진 답을 말하는 것이 아니라,<br>상대에게 맞는 반응을 찾아가는 과정입니다.</p>
+<p data-a>상대의 입장에서 상황을 보고,<br>예상과 다른 반응도 받아들이고,<br>그에 맞게 대응하는 것입니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 72px; width: 650px; bottom: 104px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center">
+<div style="width: 100%; height: 1px; background-color: #91AEC5; opacity: 0.7"></div>
+<p data-a style="margin: 0; padding: 6px 0; font-size: 30.0px; line-height: 1.5; font-weight: 700; color: #51463E">소통은 상대와 함께<br>이야기를 만들어 가는 일입니다.</p>
+<div style="width: 100%; height: 1px; background-color: #91AEC5; opacity: 0.7"></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">18</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p19" aria-label="19쪽" style="--acc:#E7C477">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div data-a data-frame="image" aria-label="삽화 삽입 프레임 (16:9)" style="position: absolute; left: 45px; top: 45px; width: 704px; height: 396px; aspect-ratio: 16 / 9; box-sizing: border-box; background-color: #F1EADF; border: none; overflow: hidden">
+<img loading="lazy" src="img/p19.jpg" alt="흰 가운을 입고 병원 복도를 함께 걷는 여섯 명" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+
+<div style="position: absolute; left: 45px; top: 475px; width: 704px; display: flex; flex-direction: column; gap: 0">
+<div data-a style="display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; letter-spacing: 0.1em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #E7C477; flex: none"></span><span>EPILOGUE. 앞으로 우리가 만날 사람들</span></div>
+<h1 data-a style="margin: 10px 0 18px; font-size: 36px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: #51463E">정해진 악보가 없는 세상에서</h1>
+<div style="display: flex; flex-direction: column; gap: 9px; font-size: 22px; line-height: 1.55; text-align: left; color: #51463E">
+<p data-a>우리는 앞으로 의료인으로서<br>많은 사람을 만나게 됩니다.</p>
+<p data-a>살아온 삶도, 아픔도, 걱정도<br>저마다 다른 사람들입니다.</p>
+<p data-a>그들을 이해하는 데에도<br>정해진 악보나 대본은 없을 것입니다.</p>
+<p data-a>그때 이번 학기에 배운 것을 기억하려고 합니다.<br>먼저 관심을 갖고, 이야기를 끝까지 듣고,<br>나와 다른 생각을 존중하고,<br>그 사람에게 맞는 반응을 찾는 것입니다.</p>
+<p data-a style="font-size: 24px; font-weight: 700; line-height: 1.5">환자의 이야기에 귀 기울이는<br>의료인이 되고 싶습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">19</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p20" aria-label="20쪽" style="--acc:#C5A17C">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<svg data-a data-deco width="794" height="1123" viewBox="0 0 794 1123" style="position: absolute; left: 0; top: 0" aria-hidden="true">
+<path d="M-20 300 C 160 240, 300 360, 460 300 S 720 230, 820 290" fill="none" pathLength="1" class="ln" stroke="#91AEC5" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>
+<path d="M-20 318 C 170 262, 310 378, 470 318 S 730 250, 820 308" fill="none" pathLength="1" class="ln" stroke="#DCA4A8" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>
+<path d="M-20 820 C 150 760, 320 880, 470 820 S 720 750, 820 810" fill="none" pathLength="1" class="ln" stroke="#B4A5CF" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>
+<path d="M-20 838 C 160 780, 330 898, 480 838 S 730 770, 820 828" fill="none" pathLength="1" class="ln" stroke="#E7C477" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>
+</svg>
+<div style="position: absolute; left: 60px; top: 360px; width: 674px; height: 400px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 28px">
+<div data-a style="display: flex; align-items: center; gap: 9px; font-size: 17px; letter-spacing: 0.18em; color: #A18B75"><span style="width: 7px; height: 7px; border-radius: 50%; background-color: #C5A17C"></span><span>OUR MESSAGE</span></div>
+<h1 data-a style="margin: 0; font-size: 40px; line-height: 1.6; font-weight: 700; color: #51463E">공감은 서로 같아지는 것이 아니라,<br>서로의 다름을 이해하고<br>박자를 맞춰 함께 나아가는 것입니다.</h1>
+<div style="display: flex; gap: 12px; margin-top: 6px"><span style="width: 10px; height: 10px; border-radius: 50%; background-color: #91AEC5"></span><span style="width: 10px; height: 10px; border-radius: 50%; background-color: #92AA91"></span><span style="width: 10px; height: 10px; border-radius: 50%; background-color: #C5A17C"></span><span style="width: 10px; height: 10px; border-radius: 50%; background-color: #DCA4A8"></span><span style="width: 10px; height: 10px; border-radius: 50%; background-color: #B4A5CF"></span><span style="width: 10px; height: 10px; border-radius: 50%; background-color: #E7C477"></span></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">20</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p21" aria-label="21쪽" style="--acc:#C5A17C">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div style="position: absolute; left: 45px; top: 56px; width: 704px; display: flex; flex-direction: column; align-items: center; text-align: center">
+<h1 data-a style="margin: 0; font-size: 44px; line-height: 1.3; font-weight: 700; color: #51463E">제작 후기</h1>
+</div>
+<div style="position: absolute; left: 45px; top: 150px; width: 704px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, 442px); row-gap: 16px">
+<div data-cell style="display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; padding: 18px 4px 0; border-top: 1.5px solid #91AEC5">
+<div style="display: flex; gap: 20px; align-items: center">
+<div data-a data-frame="portrait" aria-label="임준섭 초상화 (1:1)" style="position: relative; width: 88px; height: 88px; aspect-ratio: 1 / 1; flex: none; box-sizing: border-box; background-color: #F1EADF; border: 1px solid #91AEC5; overflow: hidden">
+<img loading="lazy" src="img/portrait1.jpg" alt="임준섭 초상화" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 9px; height: 9px; border-radius: 50%; background-color: #91AEC5; flex: none"></span><span style="font-size: 28px; font-weight: 700; color: #51463E">임준섭</span></div>
+</div>
+<p data-a style="margin: 0; font-size: 20px; line-height: 1.68; color: #51463E">학기 초 공감소통북 제작이라는 과제가 막막하게 느껴졌지만, 한 학기 동안의 활동을 하나의 이야기로 모아 보니 의미 있는 시간을 보냈다는 생각이 들었다. 특히 연극 활동이 처음에는 많이 부담스러웠지만, 막상 조원들과 호흡을 맞추다 보니 대본 없이도 자연스럽게 이야기를 이어 갈 수 있다는 것이 신기했다. 여러 활동을 함께하며 조원들에게 조금씩 친밀감을 느낄 수 있었고, 그 경험들을 하나의 책으로 남길 수 있어 뜻깊었다.</p>
+</div>
+<div data-cell style="display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; padding: 18px 4px 0; border-top: 1.5px solid #DCA4A8">
+<div style="display: flex; gap: 20px; align-items: center">
+<div data-a data-frame="portrait" aria-label="전세현 초상화 (1:1)" style="position: relative; width: 88px; height: 88px; aspect-ratio: 1 / 1; flex: none; box-sizing: border-box; background-color: #F1EADF; border: 1px solid #DCA4A8; overflow: hidden">
+<img loading="lazy" src="img/portrait4.jpg" alt="전세현 초상화" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 9px; height: 9px; border-radius: 50%; background-color: #DCA4A8; flex: none"></span><span style="font-size: 28px; font-weight: 700; color: #51463E">전세현</span></div>
+</div>
+<p data-a style="margin: 0; font-size: 20px; line-height: 1.68; color: #51463E">한 학기 동안 퍼스널컬러 진단, 막대 게임, 합주, 즉흥 연극을 함께하며 조원들과 조금씩 가까워졌다. 처음에는 각 활동이 공감과 어떤 관련이 있는지 잘 와닿지 않았다. 공감소통북을 만들며 활동을 순서대로 정리해 보니, 상대를 관찰하고 기다리고 반응에 맞추는 연습을 계속해 왔다는 것을 알게 되었다. 책을 엮는 과정에서도 조원들의 의견을 모으고 조율해야 했는데, 이 역시 수업에서 배운 소통을 직접 해 보는 시간이었다. 앞으로 환자를 만날 때에도 이번 학기에 배운 것을 기억하고 싶다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">21</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p22" aria-label="22쪽" style="--acc:#C5A17C">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div style="position: absolute; left: 45px; top: 56px; width: 704px; display: flex; flex-direction: column; align-items: center; text-align: center">
+<h1 data-a style="margin: 0; font-size: 44px; line-height: 1.3; font-weight: 700; color: #51463E">제작 후기</h1>
+</div>
+<div style="position: absolute; left: 45px; top: 150px; width: 704px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, 442px); row-gap: 16px">
+<div data-cell style="display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; padding: 18px 4px 0; border-top: 1.5px solid #92AA91">
+<div style="display: flex; gap: 20px; align-items: center">
+<div data-a data-frame="portrait" aria-label="정현우 초상화 (1:1)" style="position: relative; width: 88px; height: 88px; aspect-ratio: 1 / 1; flex: none; box-sizing: border-box; background-color: #F1EADF; border: 1px solid #92AA91; overflow: hidden">
+<img loading="lazy" src="img/portrait2.jpg" alt="정현우 초상화" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 9px; height: 9px; border-radius: 50%; background-color: #92AA91; flex: none"></span><span style="font-size: 28px; font-weight: 700; color: #51463E">정현우</span></div>
+</div>
+<p data-a style="margin: 0; font-size: 20px; line-height: 1.68; color: #51463E">공감과 소통과목을 듣고 공감소통북을 작성하면서 조원분들과 함께 진행한 연극, 합주, 퍼스널컬러진단 등 다양한 활동들에 대한 활동을 되새겨보았습니다. 이를 통해 공감과 소통과목에서 배울 수 있는 다양한 일상생활과 사회에 적용할 수 있는 가르침들을 다시금 느낄 수 있었습니다.</p>
+</div>
+<div data-cell style="display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; padding: 18px 4px 0; border-top: 1.5px solid #B4A5CF">
+<div style="display: flex; gap: 20px; align-items: center">
+<div data-a data-frame="portrait" aria-label="채유현 초상화 (1:1)" style="position: relative; width: 88px; height: 88px; aspect-ratio: 1 / 1; flex: none; box-sizing: border-box; background-color: #F1EADF; border: 1px solid #B4A5CF; overflow: hidden">
+<img loading="lazy" src="img/portrait5.jpg" alt="채유현 초상화" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 9px; height: 9px; border-radius: 50%; background-color: #B4A5CF; flex: none"></span><span style="font-size: 28px; font-weight: 700; color: #51463E">채유현</span></div>
+</div>
+<p data-a style="margin: 0; font-size: 20px; line-height: 1.68; color: #51463E">학기 초 교과목 소개를 들으며 각각의 활동이 공감과 의사소통에 어떻게 도움이 될지 궁금했다. 공감소통북을 제작하며 그동안의 활동을 정리해 보니, 한 학기 동안 조원들의 의견을 정확하게 이해하고 종합하는 능력을 기를 수 있었음을 느꼈다. 특히 퍼스널컬러 수업은 향후 의사로서 환자에게 어떤 인상을 줄 수 있는지 알아보는 데 도움이 되었을 뿐만 아니라, 조원들과 서로 어울리는 색을 고민하는 과정에서도 공감과 의사소통을 실천할 수 있었다. 공감과 의사소통의 이론적인 내용을 배우는 데 그치지 않고 실제로 수업 시간에 적용할 수 있어 좋았다. 공감소통북 제작은 이러한 경험과 배움을 되돌아보는 계기가 되었으며, 앞으로도 타인의 의견과 입장을 존중하고 공감하는 태도를 꾸준히 실천하고 싶다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">22</div>
+</div>
+</div></div>
+</section>
+<section class="slide" id="p23" aria-label="23쪽" style="--acc:#C5A17C">
+<div class="pw"><div class="page">
+<div class="paper" style="width: 794px; height: 1123px; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Gowoon', 'Nanum Myeongjo', serif; font-synthesis: none; color: #51463E; word-break: keep-all; -webkit-font-smoothing: antialiased">
+<div style="position: absolute; left: 45px; top: 56px; width: 704px; display: flex; flex-direction: column; align-items: center; text-align: center">
+<h1 data-a style="margin: 0; font-size: 44px; line-height: 1.3; font-weight: 700; color: #51463E">제작 후기</h1>
+</div>
+<div style="position: absolute; left: 45px; top: 150px; width: 704px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, 442px); row-gap: 16px">
+<div data-cell style="display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; padding: 18px 4px 0; border-top: 1.5px solid #C5A17C">
+<div style="display: flex; gap: 20px; align-items: center">
+<div data-a data-frame="portrait" aria-label="안우열 초상화 (1:1)" style="position: relative; width: 88px; height: 88px; aspect-ratio: 1 / 1; flex: none; box-sizing: border-box; background-color: #F1EADF; border: 1px solid #C5A17C; overflow: hidden">
+<img loading="lazy" src="img/portrait3.jpg" alt="안우열 초상화" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 9px; height: 9px; border-radius: 50%; background-color: #C5A17C; flex: none"></span><span style="font-size: 28px; font-weight: 700; color: #51463E">안우열</span></div>
+</div>
+<p data-a style="margin: 0; font-size: 20px; line-height: 1.68; color: #51463E">공감소통북을 제작하며 한 학기 동안 조원들과 함께했던 다양한 활동을 되돌아볼 수 있었다. 처음에는 서로 어색했지만, 퍼스널 컬러 활동을 통해 서로에게 관심을 가지게 되었고, 합주와 연극 활동을 통해 서로의 의견과 취향을 알아갈 수 있었다. 수업에서 이론적으로 배웠던 공감과 소통의 중요성을 조별 활동을 통해 직접 경험할 수 있었으며, 서로를 이해하는 과정이 관계 형성에 얼마나 중요한지 느끼게 되었다. 이러한 경험을 하나의 책으로 정리하며 조원들과 함께했던 시간의 소중함과 공감의 의미를 다시금 되새길 수 있었다.</p>
+</div>
+<div data-cell style="display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; padding: 18px 4px 0; border-top: 1.5px solid #E7C477">
+<div style="display: flex; gap: 20px; align-items: center">
+<div data-a data-frame="portrait" aria-label="강민서 초상화 (1:1)" style="position: relative; width: 88px; height: 88px; aspect-ratio: 1 / 1; flex: none; box-sizing: border-box; background-color: #F1EADF; border: 1px solid #E7C477; overflow: hidden">
+<img loading="lazy" src="img/portrait6.jpg" alt="강민서 초상화" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: block">
+</div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 9px; height: 9px; border-radius: 50%; background-color: #E7C477; flex: none"></span><span style="font-size: 28px; font-weight: 700; color: #51463E">강민서</span></div>
+</div>
+<p data-a style="margin: 0; font-size: 20px; line-height: 1.68; color: #51463E">다양한 활동을 통해 조원들과 협력하고 다른 조의 발표를 보면서 저는 미처 생각하지 못했던 타인의 감정과 생각을 발견할 수 있었습니다. 비로소 소통을 해야 보이는 부분이 생각보다 많다는 것을 깨달았고, 멀게만 느껴졌던 사람들에게서 동질감과 친밀감을 느낄 수 있었습니다. 서로의 차이 자체보다 상대방을 충분히 알아가고 이해하려는 노력과 소통이 중요하다는 생각이 들었습니다. 이를 통해 기존의 의사소통 방식을 돌아보게 되었고, 자신의 관점에 머무르지 않는 유연한 사고와 상대를 존중하는 태도의 중요성을 깨달았습니다. 공감소통북을 제작하며 이러한 배움을 되돌아볼 수 있었습니다.</p>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #A18B75">23</div>
+</div>
+</div></div>
+</section>
+</main>
+<nav class="bar" aria-label="페이지 넘김">
+<span class="t">악보 없이도 우리는</span>
+<button id="prev" aria-label="이전 페이지"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<span class="count" id="count"><input id="pg" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" value="1" aria-label="이동할 페이지 번호 입력 후 Enter"><span id="tot">/ 21</span></span>
+<button id="next" aria-label="다음 페이지"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+<button class="mu" id="mu" aria-label="배경음악" aria-pressed="false"><svg class="on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><svg class="off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M3 3l18 18"/></svg></button>
+<button class="fs" id="fs" aria-label="전체 화면"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</nav>
+<script>
+{
+/* ================= 교체 설정 =================
+ * 1) 말풍선
+ *   - img/p03.jpg 를 "말풍선 없는 배경 삽화"로 교체하고,
+ *   - img/p03-bubble.png (투명 배경, 말풍선만) 를 추가하면 바로 작동합니다.
+ *   - 말풍선 PNG가 배경과 같은 16:9 크기면 box 를 비워 두세요(프레임 전체에 겹침).
+ *   - 말풍선만 잘라낸 작은 PNG면 box 에 프레임 기준 % 위치를 넣으세요.
+ *     예: box: { left: 30, top: 2, width: 36 }
+ *   - delay: 페이지 진입 후 떠오르기까지의 시간(초)
+ *   - 한 페이지에 여러 개면 배열로 넣고 delay 를 다르게 주면 차례로 떠오릅니다.
+ *   - box 값(left, top, width: 프레임 기준 %)을 바꾸면 위치와 크기를 조정할 수 있습니다.
+ *   파일이 아직 없으면 자동으로 무시되고 기존 삽화가 그대로 보입니다.
+ * 2) 영상: VIDEOS 에 파일 경로를 넣으면 9·13·17쪽 프레임에서 재생됩니다. 예: 'video/p09.mp4'
+ */
+const BUBBLES = {
+  3: [{ src: 'img/p03-bubble.png', box: null, delay: 0.9 }],
+  4: [{ src: 'img/b04_color.png', box: { left: 26, top: 0.5, width: 41 }, delay: 0.9 },
+      { src: 'img/b04_winter.png', box: { left: 64.5, top: 13, width: 34.5 }, delay: 2.3 }],
+  7: [{ src: 'img/b07_hana.png', box: { left: 22, top: 1, width: 30 }, delay: 1.0 }],
+  8: [{ src: 'img/b09_timing.png', box: { left: 14, top: 1, width: 30 }, delay: 0.9 },
+      { src: 'img/b02_jeongmal.png', box: { left: 46, top: 1, width: 26 }, delay: 2.3 }],
+  11: [{ src: 'img/b08_hard.png', box: { left: 34, top: 1, width: 28 }, delay: 0.9 },
+       { src: 'img/b08_again.png', box: { left: 73.5, top: 1, width: 26 }, delay: 2.4 }]
+};
+const VIDEOS = {
+  9:  { src: 'video/p09.mp4', poster: 'video/p09-poster.jpg', fit: 'contain' },
+  13: { src: 'video/p13.mp4', poster: 'video/p13-poster.jpg' },
+  17: { src: 'video/p17.mp4', poster: 'video/p17-poster.jpg' }
+};
+/* ============================================ */
+
+const book = document.getElementById('book');
+const slides = [...book.querySelectorAll('.slide')];
+const N = slides.length;
+const pg = document.getElementById('pg'), tot = document.getElementById('tot');
+const prog = document.getElementById('prog');
+const prev = document.getElementById('prev');
+const next = document.getElementById('next');
+let cur = 0;
+
+/* 가로로 넓은 화면이면 두 쪽씩(펼침면), 좁으면 한 쪽씩 */
+let spread = false, ready = false;
+const fit = () => {
+  const r = book.getBoundingClientRect();
+  const want = r.width / Math.max(1, r.height) >= 1.12;
+  if (want !== spread) { if (ready) { if (!busy) setMode(want); } else spread = want; }
+  document.body.classList.toggle('spread', spread);
+  const s = spread ? Math.min((r.width - 48) / 1588, (r.height - 32) / 1123) : Math.min((r.width - 32) / 794, (r.height - 32) / 1123);
+  document.documentElement.style.setProperty('--s', Math.max(0.2, s).toFixed(4));
+};
+const ro = new ResizeObserver(fit); ro.observe(book); fit();
+
+slides.forEach((sl) => {
+  let k = 0;
+  sl.querySelectorAll('[data-a]').forEach((el) => {
+    if (el.parentElement.closest('[data-cell]')) { el.removeAttribute('data-a'); return; }
+    el.style.setProperty('--d', (0.25 + k * 0.38).toFixed(2) + 's'); k++;
+  });
+  sl.querySelectorAll('[data-deco] .ln').forEach((p, i) => p.style.setProperty('--i', i));
+});
+
+const pageEl = (n) => document.getElementById('p' + n);
+Object.entries(BUBBLES).forEach(([n, list]) => {
+  const fr = pageEl(n) && pageEl(n).querySelector('[data-frame]');
+  if (!fr) return;
+  [].concat(list).forEach((b) => {
+    if (!b || !b.src) return;
+    const img = new Image();
+    img.className = 'bubble'; img.alt = '';
+    img.style.setProperty('--bd', ((b.delay ?? 0.9) * 1.4) + 's');
+    if (b.box) { img.style.left = b.box.left + '%'; img.style.top = b.box.top + '%'; img.style.width = b.box.width + '%'; img.style.height = 'auto'; }
+    else { img.style.inset = '0'; img.style.width = '100%'; img.style.height = '100%'; img.style.objectFit = 'cover'; }
+    img.addEventListener('load', () => fr.appendChild(img));
+    img.src = b.src;
+  });
+});
+
+Object.entries(VIDEOS).forEach(([n, v]) => {
+  const fr = pageEl(n) && pageEl(n).querySelector('[data-frame]');
+  if (!fr || !v || !v.src) return;
+  const ph = fr.querySelector('[data-placeholder]'); if (ph) ph.remove();
+  fr.style.backgroundColor = '#1f1a16';
+  if (v.fit === 'contain' && v.poster) {
+    const bg = new Image(); bg.src = v.poster; bg.alt = '';
+    bg.style.cssText = 'position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(18px) brightness(.8)';
+    fr.appendChild(bg);
+  }
+  const el = document.createElement('video');
+  el.src = v.src; if (v.poster) el.poster = v.poster;
+  el.playsInline = true; el.preload = 'metadata';
+  if (v.fit === 'contain') el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent';
+  fr.appendChild(el);
+});
+
+/* 영상 재생 막대: 재생/일시정지, 구간 이동, 시간 표시, 전체 화면 */
+const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+const IC = { play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>', pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>', fs: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>' };
+document.querySelectorAll('[data-frame] video').forEach((v) => {
+  v.removeAttribute('controls'); v.controls = false;
+  const fr = v.parentElement;
+  const b = document.createElement('div'); b.className = 'vbar';
+  b.innerHTML = '<button class="pp" aria-label="재생">' + IC.play + '</button><span class="tm">0:00 / 0:00</span><input type="range" min="0" max="1000" step="1" value="0" aria-label="재생 위치"><button class="vf" aria-label="영상 전체 화면">' + IC.fs + '</button>';
+  fr.appendChild(b);
+  const pp = b.querySelector('.pp'), tm = b.querySelector('.tm'), rg = b.querySelector('input'), vf = b.querySelector('.vf');
+  let drag = false, hide;
+  const paint = () => {
+    const d = v.duration || 0, c = v.currentTime || 0;
+    if (!drag) rg.value = d ? Math.round(c / d * 1000) : 0;
+    rg.style.setProperty('--p', (rg.value / 10) + '%');
+    tm.textContent = fmt(drag && d ? rg.value / 1000 * d : c) + ' / ' + fmt(d);
+  };
+  const state = () => { const on = !v.paused; pp.innerHTML = on ? IC.pause : IC.play; pp.setAttribute('aria-label', on ? '일시정지' : '재생'); wake(); };
+  const wake = () => { b.classList.remove('idle'); clearTimeout(hide); if (!v.paused) hide = setTimeout(() => b.classList.add('idle'), 2600); };
+  const toggle = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  pp.addEventListener('click', toggle);
+  v.addEventListener('click', toggle);
+  rg.addEventListener('input', () => { drag = true; paint(); if (v.duration) v.currentTime = rg.value / 1000 * v.duration; });
+  rg.addEventListener('change', () => { drag = false; paint(); });
+  vf.addEventListener('click', () => { const r = v.requestFullscreen || v.webkitEnterFullscreen || v.webkitRequestFullscreen; if (r) r.call(v); });
+  ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked'].forEach((ev) => v.addEventListener(ev, paint));
+  ['play', 'pause', 'ended'].forEach((ev) => v.addEventListener(ev, state));
+  fr.addEventListener('pointermove', wake);
+  b.addEventListener('pointerdown', (e) => e.stopPropagation());
+  b.addEventListener('keydown', (e) => e.stopPropagation());
+});
+
+const T = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1000;
+let busy = false;
+const sideOf = (i) => (i === 0 ? 'R' : (i % 2 ? 'L' : 'R'));
+const spreadOf = (i) => (i === 0 ? 0 : Math.ceil(i / 2));
+const pair = (k) => (k === 0 ? [null, slides[0]] : [slides[2 * k - 1] || null, slides[2 * k] || null]);
+const S = spreadOf(N - 1) + 1;
+slides.forEach((sl, i) => { sl.dataset.side = sideOf(i); });
+const label = (i) => { if (!spread) return String(i + 1); const [L, R] = pair(spreadOf(i)); const a = L ? slides.indexOf(L) + 1 : null, b = R ? slides.indexOf(R) + 1 : null; return a && b ? a + '-' + b : String(a || b); };
+const show = (i) => {
+  cur = i;
+  if (document.activeElement !== pg) pg.value = label(i); else pg.select(); tot.textContent = '/ ' + N;
+  const last = spread ? Math.max(...pair(spreadOf(i)).filter(Boolean).map((e) => slides.indexOf(e))) : i;
+  prog.style.width = ((last + 1) / N * 100) + '%';
+  prev.disabled = spread ? spreadOf(i) === 0 : i === 0; next.disabled = spread ? spreadOf(i) === S - 1 : i === N - 1;
+  if (location.hash !== '#' + slides[i].id) history.replaceState(null, '', '#' + slides[i].id);
+};
+const replay = (el) => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
+const leave = (el) => { el.querySelectorAll('video').forEach((v) => v.pause()); };
+const goSingle = (i) => {
+  i = Math.max(0, Math.min(N - 1, i));
+  if (busy || i === cur) return;
+  busy = true;
+  const A = slides[cur], B = slides[i], fwd = i > cur;
+  leave(A);
+  if (fwd) {
+    /* 현재 장이 왼쪽 책등을 축으로 넘어가고, 아래에 다음 장이 드러남 */
+    B.classList.remove('on'); B.classList.add('under', 'n');
+    A.classList.remove('cur'); A.classList.add('turning', 'out');
+    setTimeout(() => replay(B), T * 0.35);
+  } else {
+    /* 이전 장이 왼쪽에서 넘어와 현재 장을 덮음 */
+    A.classList.remove('cur'); A.classList.add('under', 'p');
+    B.classList.add('turning', 'in'); replay(B);
+  }
+  show(i);
+  setTimeout(() => {
+    A.className = 'slide';
+    B.className = 'slide cur on';
+    busy = false;
+  }, T + 30);
+};
+/* 펼침면 넘김: 오른쪽 장이 책등을 축으로 넘어가고, 그 뒷면(다음 왼쪽 장)이 왼쪽에 내려앉음 */
+const goSpread = (k) => {
+  k = Math.max(0, Math.min(S - 1, k));
+  const c = spreadOf(cur);
+  if (busy || k === c) return;
+  busy = true;
+  const [AL, AR] = pair(c), [BL, BR] = pair(k), fwd = k > c;
+  [AL, AR].forEach((e) => e && leave(e));
+  const set = (e, add, rm) => { if (!e) return; rm.forEach((x) => e.classList.remove(x)); e.classList.add(...add); };
+  if (fwd) {
+    set(BR, ['under'], ['on']); set(AR, ['fOut'], ['cur']); set(BL, ['fIn'], ['on']);
+  } else {
+    set(BL, ['under'], ['on']); set(AL, ['bOut'], ['cur']); set(BR, ['bIn'], ['on']);
+  }
+  setTimeout(() => { BL && replay(BL); BR && replay(BR); }, T * 0.45);
+  show(slides.indexOf(BL || BR));
+  setTimeout(() => {
+    [AL, AR].forEach((e) => e && (e.className = 'slide'));
+    [BL, BR].forEach((e) => e && (e.className = 'slide cur on'));
+    busy = false;
+  }, T + 30);
+};
+const go = (i) => (spread ? goSpread(spreadOf(i)) : goSingle(i));
+const step = (d) => (spread ? goSpread(spreadOf(cur) + d) : goSingle(cur + d));
+function setMode(m) {
+  spread = m;
+  document.body.classList.toggle('spread', m);
+  slides.forEach((sl) => { sl.className = 'slide'; });
+  if (m) { const k = spreadOf(cur); pair(k).forEach((e) => e && (e.className = 'slide cur on')); show(slides.indexOf(pair(k)[0] || pair(k)[1])); }
+  else { slides[cur].className = 'slide cur on'; show(cur); }
+}
+prev.addEventListener('click', () => step(-1));
+const jump = () => { const v = parseInt(pg.value, 10); if (isNaN(v)) { pg.value = label(cur); return; } const i = Math.max(1, Math.min(N, v)) - 1; go(i); show(cur); };
+pg.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { jump(); pg.blur(); } else if (e.key === 'Escape') { pg.value = label(cur); pg.blur(); } });
+pg.addEventListener('input', () => { pg.value = pg.value.replace(/[^0-9-]/g, ''); });
+pg.addEventListener('focus', () => pg.select());
+pg.addEventListener('change', jump);
+let x0 = null;
+book.addEventListener('pointerdown', (e) => { if (!e.target.closest('video') && !e.target.closest('.vbar')) x0 = e.clientX; });
+book.addEventListener('pointerup', (e) => {
+  if (x0 === null) return;
+  const dx = e.clientX - x0; x0 = null;
+  if (dx < -50) step(1); else if (dx > 50) step(-1);
+});
+book.addEventListener('pointercancel', () => { x0 = null; });
+next.addEventListener('click', () => step(1));
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest && (e.target.closest('video') || e.target.closest('.vbar') || e.target.closest('input'))) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); step(1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); step(-1); }
+  else if (e.key === 'Home') go(0); else if (e.key === 'End') go(N - 1);
+});
+document.getElementById('fs').addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch (err) { /* 전체 화면을 지원하지 않는 환경 */ }
+});
+/* 배경음악: 'Gentle Morning Light' (사용자 제공 음원). 첫 페이지 넘김 때 시작, 영상 재생 중에는 멈춤 */
+const bgm = new Audio('audio/bgm.mp3'); bgm.loop = true; bgm.volume = 0.21; bgm.preload = 'auto';
+const mu = document.getElementById('mu');
+let musicOn = true, started = false, videoPlaying = false;
+const syncMusic = () => {
+  mu.setAttribute('aria-pressed', String(musicOn && started));
+  if (musicOn && started && !videoPlaying) bgm.play().catch(() => {}); else bgm.pause();
+};
+const startMusic = () => { if (!started) { started = true; syncMusic(); } };
+mu.addEventListener('click', () => { if (!started) { started = true; musicOn = true; } else musicOn = !musicOn; syncMusic(); });
+['click', 'keydown', 'pointerup'].forEach((ev) => document.addEventListener(ev, (e) => { if (!e.target.closest || !e.target.closest('#mu')) startMusic(); }, { once: false, capture: true }));
+document.addEventListener('play', (e) => { if (e.target.tagName === 'VIDEO') { videoPlaying = true; syncMusic(); } }, true);
+['pause', 'ended'].forEach((ev) => document.addEventListener(ev, (e) => { if (e.target.tagName === 'VIDEO') { videoPlaying = [...document.querySelectorAll('video')].some((v) => !v.paused); syncMusic(); } }, true));
+const fromHash = () => { const i = slides.findIndex((s) => '#' + s.id === location.hash); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash()));
+{ cur = fromHash(); ready = true; setMode(spread); fit(); }
+}
+</script>
+</body>
+</html>
